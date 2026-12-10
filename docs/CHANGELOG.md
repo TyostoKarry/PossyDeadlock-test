@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-10
+
 ### Added
 
 - Automatic daily database backups at 05:00 to `data/backups/automatic/`, with tiered retention: the 3 newest, plus the first backup of each of the last 2 weeks and 2 months. Older automatic backups are deleted. They leave out the tables rebuilt daily from deadlock-api.com, which are refilled on startup.
@@ -107,7 +109,8 @@ Initial release. The bot monitors the Steam News API and posts Deadlock updates 
 - `/news config` — view current configuration
 - `/news last-post` — fetch the latest post on demand
 
-[Unreleased]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.2.1...v0.9.0
 [0.2.1]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.1.0...v0.1.1
