@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A short-lived cache for live deadlock-api lookups. Repeated lookups will be served from memory instead of calling the API again. Adds the `lru-cache` dependency.
 - Tests for the existing code with Node's built-in test runner (`npm test`), plus a `typecheck` script. CI now runs both on every pull request.
 - News can be posted in announcement channels. Posts there are published, so servers that follow the channel get them too. Past Discord's limit of 10 publishes per channel per hour, posts still go out in your server but stay unpublished. `/news set-channel` now only offers text and announcement channels to pick from.
+- Each release comes with a ready-to-run bundle, `possydeadlock-vX.Y.Z.tar.gz`, plus a `.sha256` checksum: the built bot with its production dependencies, the pm2 config, `.env.example`, the scripts and the docs. The server no longer needs git, dev dependencies or a build step. See DEPLOYMENT.md for setting up from a bundle and for switching an existing git checkout over.
+- `./scripts/update.sh vX.Y.Z` updates the bot to a release: it downloads and verifies the bundle, warns about settings missing from `.env`, backs up the database, stops the bot, replaces the code, registers the slash commands and starts the bot again. If a step fails, it stops there, and a bot it stopped stays stopped instead of running half-updated.
+- `PM2_APP_NAME` in `.env` sets the bot's pm2 process name, so several bots can run on one machine. It's required: add `PM2_APP_NAME=possydeadlock` to an existing `.env` to keep the current name. `update.sh` refuses to run when a pm2 process with that name runs from a different folder.
 
 ### Changed
 
@@ -22,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Database upgrades now run atomically. A failed upgrade leaves the database at its previous version and logs which migration failed, instead of leaving it half-upgraded.
 - The database now uses SQLite's WAL mode. `database.sqlite-wal` and `database.sqlite-shm` files may appear next to the database while the bot is running; don't delete them while it runs.
 - `/heroes` commands and hero name autocomplete now read hero data from memory instead of querying the database on every call.
+- The bot refuses to start on a database from a newer version, for example after going back to an older release. Restore the backup taken before the update, or update the bot again.
+- `npm run deploy` now registers the slash commands from the built code, so in a git checkout it needs `npm run build` first.
 
 ### Fixed
 

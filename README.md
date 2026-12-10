@@ -67,10 +67,14 @@ Commands with a `[visibility]` option reply privately by default. Add `visibilit
 
 See [docs/COMMANDS.md](docs/COMMANDS.md) for full details and examples.
 
+## Running the Bot
+
+Each [release](https://github.com/TyostoKarry/PossyDeadlock/releases) comes with a ready-to-run bundle: the built bot and its production dependencies in one tarball. Download it, add a `.env` and start it with pm2, with no git checkout or build step. Updates are one command, `./scripts/update.sh vX.Y.Z`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## Documentation
 
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — local dev setup and project structure
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — production deployment with pm2
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — production deployment from a release bundle with pm2, updating and rolling back
 - [docs/COMMANDS.md](docs/COMMANDS.md) — command reference
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — version history
 - [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — workflow for issues, branches, commits, and PRs
