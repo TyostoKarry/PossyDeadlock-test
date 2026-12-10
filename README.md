@@ -77,5 +77,6 @@ Each [release](https://github.com/TyostoKarry/PossyDeadlock/releases) comes with
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — production deployment from a release bundle with pm2, updating and rolling back
 - [docs/COMMANDS.md](docs/COMMANDS.md) — command reference
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — version history
+- [docs/UPGRADING.md](docs/UPGRADING.md) — what to do when upgrading to each release
 - [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — workflow for issues, branches, commits, and PRs
 - [docs/RELEASING.md](docs/RELEASING.md) — how to cut and deploy a release

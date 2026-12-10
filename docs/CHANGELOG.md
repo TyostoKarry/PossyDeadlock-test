@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `docs/UPGRADING.md` lists what to do when upgrading to each release, beyond running `update.sh`: new settings, manual steps and Discord Developer Portal changes, or "No manual steps." Each release's notes now include its upgrade steps under **Upgrading**.
+
 ## [0.9.0] - 2026-12-10
 
 ### Added
@@ -17,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A short-lived cache for live deadlock-api lookups. Repeated lookups will be served from memory instead of calling the API again. Adds the `lru-cache` dependency.
 - Tests for the existing code with Node's built-in test runner (`npm test`), plus a `typecheck` script. CI now runs both on every pull request.
 - News can be posted in announcement channels. Posts there are published, so servers that follow the channel get them too. Past Discord's limit of 10 publishes per channel per hour, posts still go out in your server but stay unpublished. `/news set-channel` now only offers text and announcement channels to pick from.
-- Each release comes with a ready-to-run bundle, `possydeadlock-vX.Y.Z.tar.gz`, plus a `.sha256` checksum: the built bot with its production dependencies, the pm2 config, `.env.example`, the scripts and the docs. The server no longer needs git, dev dependencies or a build step. See DEPLOYMENT.md for setting up from a bundle and for switching an existing git checkout over.
+- Each release comes with a ready-to-run bundle, `possydeadlock-vX.Y.Z.tar.gz`, plus a `.sha256` checksum: the built bot with its production dependencies, the pm2 config, `.env.example`, the scripts and the docs. The server no longer needs git, dev dependencies or a build step. See DEPLOYMENT.md for setting up from a bundle, and UPGRADING.md for switching an existing git checkout over.
 - `./scripts/update.sh vX.Y.Z` updates the bot to a release: it downloads and verifies the bundle, warns about settings missing from `.env`, backs up the database, stops the bot, replaces the code, registers the slash commands and starts the bot again. If a step fails, it stops there, and a bot it stopped stays stopped instead of running half-updated.
 - `PM2_APP_NAME` in `.env` sets the bot's pm2 process name, so several bots can run on one machine. It's required: add `PM2_APP_NAME=possydeadlock` to an existing `.env` to keep the current name. `update.sh` refuses to run when a pm2 process with that name runs from a different folder.
 
@@ -40,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One server's deleted or hidden news channel no longer stops news for other servers. Previously every server checked after it got no news, on every poll, until that server changed its news channel. The missing channel is now logged as a warning.
 - News posts are no longer lost when the bot can't post in the news channel. Previously each new post was marked as posted even though sending failed. The bot now checks its permissions first and skips that server until they're fixed, so the posts go out afterwards. `/news set-channel` refuses a channel where the bot is missing permissions and names them, and `/news config` shows a new Permissions line.
 - Servers no longer get the same news post twice when a news check takes longer than the time between checks. A check that would start while the previous one is still running is now skipped. News also reaches every server faster: the bot posts to up to 10 servers at once instead of one at a time, and loads each post's preview image once instead of once per server.
-- Choosing `@everyone` as the ping role now pings with `@everyone` instead of showing "@@everyone" in news posts and `/news config`. `/news set-ping-role` refuses `@everyone` when the bot is missing the Mention Everyone permission in the news channel, and `/news config` lists it as missing.
+- Choosing `@everyone` as the ping role now pings with `@everyone` instead of showing `@@everyone` in news posts and `/news config`. `/news set-ping-role` refuses `@everyone` when the bot is missing the Mention Everyone permission in the news channel, and `/news config` lists it as missing.
 - Old news is no longer posted again after a restart. When news was quiet, a post older than 30 days could still be in Steam's latest posts, and its record of being posted was cleared on startup, so it was posted again with role pings. Records are now only cleared once their post has left the feed.
 - `zod` is now a production dependency — it was listed as a dev dependency despite being used at runtime, so deploying with `npm ci --omit=dev` would crash the bot on startup
 

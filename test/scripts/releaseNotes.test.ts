@@ -1,7 +1,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -192,5 +192,30 @@ describe('release-notes.mjs', () => {
         const result = runScript();
         assert.equal(result.status, 1);
         assert.match(String(result.stderr), /^Usage: /);
+    });
+});
+
+describe('the real CHANGELOG.md and UPGRADING.md', () => {
+    const readDoc = (name: string): string => readFileSync(join(root, 'docs', name), 'utf-8');
+    const versionHeadings = (text: string): string[] =>
+        text.split(/\r?\n/).filter((line) => line.startsWith('## ['));
+
+    it('have the same version headings, dates included', () => {
+        const changelogHeadings = versionHeadings(readDoc('CHANGELOG.md'));
+        assert.equal(changelogHeadings[0], '## [Unreleased]');
+        assert.deepEqual(versionHeadings(readDoc('UPGRADING.md')), changelogHeadings);
+    });
+
+    it('give the real 0.2.1 release notes', () => {
+        const result = runScript('0.2.1');
+        assert.equal(result.status, 0);
+        assert.match(
+            String(result.stdout),
+            /^### Fixed\n\n- Hero pick rates were drastically too low/,
+        );
+        assert.match(
+            String(result.stdout),
+            /via `overrides`\n\n## Upgrading\n\n### Manual steps\n\n- Update Node\.js to 24\.17\.0 or newer before `npm ci`\. `npm ci` refuses to install on an older version\.\n$/,
+        );
     });
 });
