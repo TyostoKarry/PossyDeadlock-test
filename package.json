@@ -22,7 +22,7 @@
     "dev": "node --env-file=.env.dev --import tsx/esm src/index.ts",
     "build": "rm -rf dist && tsc",
     "start": "node --env-file=.env dist/index.js",
-    "deploy": "node --env-file=.env --import tsx/esm src/deploy.ts",
+    "deploy": "node --env-file=.env dist/deploy.js",
     "deploy:dev": "node --env-file=.env.dev --import tsx/esm src/deploy.ts",
     "lint": "eslint 'src/**/*.ts' 'scripts/**/*.mjs' 'test/**/*.ts'",
     "lint:fix": "eslint --fix 'src/**/*.ts' 'scripts/**/*.mjs' 'test/**/*.ts'",
