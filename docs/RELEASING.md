@@ -43,7 +43,7 @@ Updates **both** `package.json` and `package-lock.json` version fields — no in
 
 A test checks that UPGRADING.md and the CHANGELOG have exactly the same `## [` headings, so a heading renamed in only one of them, or with a different date, fails `npm test`.
 
-The release workflow builds the release notes from the `[X.Y.Z]` CHANGELOG section, followed by the `[X.Y.Z]` UPGRADING section under an **Upgrading** heading, and fails if either is missing or empty. To preview them: `node scripts/release-notes.mjs X.Y.Z`.
+The release workflow builds the release notes from the `[X.Y.Z]` CHANGELOG section under a **Changes** heading, followed by the `[X.Y.Z]` UPGRADING section under an **Upgrading** heading, and fails if either is missing or empty. To preview them: `node scripts/release-notes.mjs X.Y.Z`.
 
 ### d. Commit & open the PR
 

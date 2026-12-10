@@ -122,17 +122,17 @@ describe('versionSection', () => {
 });
 
 describe('releaseNotes', () => {
-    it('put the upgrade steps under an Upgrading heading after the changes', () => {
+    it('put the changes and the upgrade steps under their own headings', () => {
         assert.equal(
             releaseNotes(changelog, upgrading, '1.1.0'),
-            '### Fixed\n\n- A fix\n\n## Upgrading\n\n### Settings\n\n- Add `NEW_SETTING` to `.env`.',
+            '## Changes\n\n### Fixed\n\n- A fix\n\n## Upgrading\n\n### Settings\n\n- Add `NEW_SETTING` to `.env`.',
         );
     });
 
     it('include a section that says there are no manual steps', () => {
         assert.equal(
             releaseNotes(changelog, upgrading, '1.0.0'),
-            '### Added\n\n- First feature\n\n## Upgrading\n\nNo manual steps.',
+            '## Changes\n\n### Added\n\n- First feature\n\n## Upgrading\n\nNo manual steps.',
         );
     });
 
@@ -171,7 +171,7 @@ describe('release-notes.mjs', () => {
         assert.equal(result.status, 0);
         assert.equal(
             result.stdout,
-            '### Fixed\n\n- A fix\n\n## Upgrading\n\n### Settings\n\n- Add `NEW_SETTING` to `.env`.\n',
+            '## Changes\n\n### Fixed\n\n- A fix\n\n## Upgrading\n\n### Settings\n\n- Add `NEW_SETTING` to `.env`.\n',
         );
     });
 
@@ -211,7 +211,7 @@ describe('the real CHANGELOG.md and UPGRADING.md', () => {
         assert.equal(result.status, 0);
         assert.match(
             String(result.stdout),
-            /^### Fixed\n\n- Hero pick rates were drastically too low/,
+            /^## Changes\n\n### Fixed\n\n- Hero pick rates were drastically too low/,
         );
         assert.match(
             String(result.stdout),

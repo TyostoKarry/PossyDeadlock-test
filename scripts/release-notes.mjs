@@ -1,6 +1,6 @@
-// Prints the release notes for a version: its section from the CHANGELOG, then its section from
-// UPGRADING.md under an "## Upgrading" heading, each without its own heading. Fails when either
-// section is missing or empty. The release workflow uses it.
+// Prints the release notes for a version: its section from the CHANGELOG under a "## Changes"
+// heading, then its section from UPGRADING.md under "## Upgrading". Fails when either section is
+// missing or empty. The release workflow uses it.
 // Usage: node scripts/release-notes.mjs <version> [changelog path] [upgrading path]
 import { readFileSync } from 'node:fs';
 
@@ -41,6 +41,7 @@ export const versionSection = (text, version, fileName) => {
  */
 export const releaseNotes = (changelog, upgrading, version) =>
     [
+        '## Changes',
         versionSection(changelog, version, 'CHANGELOG.md'),
         '## Upgrading',
         versionSection(upgrading, version, 'UPGRADING.md'),
