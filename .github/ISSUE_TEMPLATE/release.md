@@ -22,7 +22,8 @@ Prepare the codebase for the vX.Y.Z release: sync `package.json`'s version with 
 ## Notes
 
 - Depends on the release's other issues being merged first.
-- After this PR merges, tag `vX.Y.Z`, create the release, and deploy.
+- The release workflow uses the CHANGELOG's `[X.Y.Z]` section as the release notes, and fails if it's missing or empty. Preview them with `node scripts/release-notes.mjs X.Y.Z`.
+- After this PR merges, tag `vX.Y.Z` and push the tag. The release workflow publishes the release with the bundle; check it, then update production with `./scripts/update.sh vX.Y.Z`.
 
 ## Documentation
 

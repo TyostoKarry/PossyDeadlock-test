@@ -68,6 +68,17 @@ describe('migrations', () => {
         assert.ok(tableNames(db).includes('steam_links'));
     });
 
+    it('refuse a database from a newer version, and leave it unchanged', (t) => {
+        const output = captureConsole(t);
+        const db = new DatabaseSync(':memory:');
+        db.exec(`PRAGMA user_version = ${migrations.length + 1}`);
+
+        assert.throws(() => runMigrations(db, migrations), /newer than this bot's/);
+        assert.equal(userVersion(db), migrations.length + 1);
+        assert.deepEqual(tableNames(db), []);
+        assert.match(output.error[0] ?? '', /Restore the backup taken before the update/);
+    });
+
     it('carry seen posts over to every configured server in migration 4', (t) => {
         captureConsole(t);
         const db = new DatabaseSync(':memory:');

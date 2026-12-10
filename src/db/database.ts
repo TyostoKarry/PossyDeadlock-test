@@ -23,6 +23,14 @@ export const runMigrations = (target: DatabaseSync, allMigrations: readonly stri
     const currentVersion = (target.prepare('PRAGMA user_version').get() as { user_version: number })
         .user_version;
 
+    // Migrations only go forward. After rolling the bot back, a database from the newer
+    // version would otherwise be used with a schema this version doesn't know.
+    if (currentVersion > allMigrations.length) {
+        const message = `DB: database is at version ${currentVersion}, newer than this bot's ${allMigrations.length} migrations. Restore the backup taken before the update, or update the bot.`;
+        logger.error(message);
+        throw new Error(message);
+    }
+
     for (const [i, migration] of allMigrations.slice(currentVersion).entries()) {
         const version = currentVersion + i + 1;
         target.exec('BEGIN');

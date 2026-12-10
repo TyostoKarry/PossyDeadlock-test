@@ -1,0 +1,104 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      TARBALL: possydeadlock-${{ github.ref_name }}.tar.gz
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          cache: npm
+
+      - name: Check the tag matches package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match the package.json version $version."
+            exit 1
+          fi
+
+      - name: Take the release notes from the CHANGELOG
+        run: node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format
+
+      - name: Run linter
+        run: npm run lint
+
+      - name: Run type checker
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build project
+        run: npm run build
+
+      - name: Keep only production dependencies
+        run: npm ci --omit=dev
+
+      # An allowlist, so .env, data/ and anything else local can never end up in the bundle.
+      - name: Assemble the bundle
+        run: |
+          bundle=release/possydeadlock
+          mkdir -p "$bundle/scripts"
+          cp -r dist node_modules docs package.json package-lock.json ecosystem.config.cjs \
+            .env.example README.md LICENSE "$bundle/"
+          cp scripts/backup.mjs scripts/update.sh "$bundle/scripts/"
+          rm -rf "$bundle/dist/types"
+          find "$bundle/dist" -name '*.map' -delete
+
+      - name: Pack the bundle
+        run: |
+          tar -czf "$TARBALL" -C release possydeadlock
+          sha256sum "$TARBALL" > "$TARBALL.sha256"
+
+      # Imports every module from the packed bundle, except the two entry points, which would
+      # connect to Discord. Fails if a runtime dependency isn't a production dependency.
+      - name: Smoke test the bundle
+        run: |
+          smoke="$RUNNER_TEMP/smoke"
+          mkdir -p "$smoke"
+          tar -xzf "$TARBALL" -C "$smoke" --strip-components=1
+          cd "$smoke"
+          DB_PATH=:memory: node --input-type=module -e "
+            import { globSync } from 'node:fs';
+            const entryPoints = ['dist/index.js', 'dist/deploy.js'];
+            const modules = globSync('dist/**/*.js').filter((file) => !entryPoints.includes(file));
+            for (const file of modules) await import('./' + file);
+            console.log('Imported ' + modules.length + ' modules');
+          "
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$TARBALL" "$TARBALL.sha256" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$TARBALL" "$TARBALL.sha256" \
+              --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi

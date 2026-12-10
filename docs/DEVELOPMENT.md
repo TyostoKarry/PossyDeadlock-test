@@ -53,6 +53,8 @@ ENVIRONMENT=development
 - **CLIENT_ID** — [Discord Developer Portal](https://discord.com/developers/applications) → Your App → **General Information** → Application ID
 - **ENVIRONMENT** — controls which database file is used. Set to `development` to use `database.dev.sqlite`, keeping dev data separate from production.
 
+`PM2_APP_NAME` is only read by `ecosystem.config.cjs` when running with pm2, so `.env.dev` doesn't need it.
+
 ## Install Dependencies
 
 ```bash
@@ -66,6 +68,8 @@ Register commands on your dev bot:
 ```bash
 npm run deploy:dev
 ```
+
+`deploy:dev` runs the TypeScript source with tsx. `npm run deploy` (production `.env`) runs the built `dist/deploy.js` instead, because that's what the release bundle has, so in a checkout it needs `npm run build` first.
 
 ## Running Locally
 
@@ -82,7 +86,7 @@ This uses `tsx` to run TypeScript directly without compiling, and reads from `.e
 | `npm run dev` | Run in development mode with tsx using `.env.dev` |
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm run start` | Run compiled production build using `.env` |
-| `npm run deploy` | Register slash commands using production `.env` |
+| `npm run deploy` | Register slash commands using production `.env`, from the built `dist/` (run `npm run build` first) |
 | `npm run deploy:dev` | Register slash commands using `.env.dev` |
 | `npm run lint` | Check code with ESLint |
 | `npm run lint:fix` | Fix ESLint issues that can be fixed automatically |
@@ -163,6 +167,11 @@ test/                 — tests, mirroring src/ (see Testing)
   setup.ts            — points every test file at an in-memory database
 scripts/
   backup.mjs          — manual database backup script (VACUUM INTO)
+  release-notes.mjs   — prints a version's CHANGELOG section, used by the release workflow
+  update.sh           — updates a server to a release bundle (see DEPLOYMENT.md)
+.github/workflows/
+  ci.yml              — checks every pull request to main
+  release.yml         — builds and publishes the release bundle when a vX.Y.Z tag is pushed
 data/
   database.sqlite     — production SQLite database (gitignored)
   database.dev.sqlite — development SQLite database (gitignored)

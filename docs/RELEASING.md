@@ -1,6 +1,6 @@
 # Releasing
 
-How to cut a release once all the work for it is already merged into `main`. Four steps: **prepare issue → prepare PR → tag → GitHub release.**
+How to cut a release once all the work for it is already merged into `main`. Four steps: **prepare issue → prepare PR → tag → check the release.** Pushing the tag runs the release workflow, which publishes the GitHub release.
 
 > **Version number** ([SemVer](https://semver.org/)):
 > - **major** (`N.0.0`): breaking changes, such as removed or renamed commands, or config/env changes that need manual action. Applies from 1.0.0 onward; before that, breaking changes go in a minor.
@@ -36,6 +36,8 @@ Updates **both** `package.json` and `package-lock.json` version fields — no in
    - **Entries don't add themselves.** A PR that didn't touch the changelog (e.g. a security PR) still needs its entry written here.
 3. Change the `[Unreleased]` link to `compare/vX.Y.Z...HEAD`, and add `[X.Y.Z]: …/compare/v<prev>...vX.Y.Z` below it.
 
+The release workflow uses the `[X.Y.Z]` section as the release notes, as written, and fails if it's missing or empty. To preview them: `node scripts/release-notes.mjs X.Y.Z`.
+
 ### c. Commit & open the PR
 
 Version first, then changelog (separate commits):
@@ -62,13 +64,22 @@ git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-## 4. GitHub Release
+## 4. Check the release
 
-1. **Releases → Draft a new release**.
-2. **Choose a tag**: the existing `vX.Y.Z` you just pushed.
-3. **Release title**: `vX.Y.Z`.
-4. **Notes**: paste the `[X.Y.Z]` CHANGELOG section (the `###` category blocks, verbatim).
-5. **Label**: **Latest** → **Publish release**.
+Pushing the tag starts the [release workflow](../.github/workflows/release.yml) (**Actions → Release**). It:
+
+1. Fails unless the tag is `v` + the `package.json` version.
+2. Takes the release notes from the `[X.Y.Z]` CHANGELOG section.
+3. Runs format, lint, typecheck and the tests.
+4. Builds, and assembles the bundle from the built code, production dependencies, `package.json`, `package-lock.json`, `ecosystem.config.cjs`, `.env.example`, `scripts/backup.mjs`, `scripts/update.sh`, `README.md`, `LICENSE` and `docs/`.
+5. Imports every module of the packed bundle, which fails if a runtime dependency is only a dev dependency.
+6. Publishes the GitHub release `vX.Y.Z`, marked **Latest**, with `possydeadlock-vX.Y.Z.tar.gz` and `possydeadlock-vX.Y.Z.tar.gz.sha256`.
+
+When it's done, open the release and check its title, notes and the two files.
+
+**If the workflow fails:**
+- For a temporary problem (a network error, GitHub being down), use **Re-run jobs**. If the release already exists, the re-run replaces its files instead of creating it again.
+- If something in the code has to change, fix it on `main` through a PR, then move the tag to the fixed commit: `git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`, then tag and push again as in step 3.
 
 Update production as described in [DEPLOYMENT.md § Updating](DEPLOYMENT.md#updating).
 
@@ -83,5 +94,6 @@ Update production as described in [DEPLOYMENT.md § Updating](DEPLOYMENT.md#upda
 - [ ] `npm run format && npm run lint && npm run build` clean
 - [ ] Prepare PR merged into `main`
 - [ ] `git checkout main && git pull && git tag vX.Y.Z && git push origin vX.Y.Z`
-- [ ] GitHub Release published with the `[X.Y.Z]` notes, marked **Latest**
-- [ ] Production updated (DEPLOYMENT.md § Updating)
+- [ ] Release workflow passed (**Actions → Release**)
+- [ ] GitHub Release `vX.Y.Z` has the `[X.Y.Z]` notes, is marked **Latest**, and has `possydeadlock-vX.Y.Z.tar.gz` and its `.sha256`
+- [ ] Production updated with `./scripts/update.sh vX.Y.Z` (DEPLOYMENT.md § Updating)
