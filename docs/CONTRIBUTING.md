@@ -51,6 +51,8 @@ Add an entry under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md), in the rig
 
 The category also decides the next version number, see [RELEASING.md](RELEASING.md): **Added/Changed** → minor, **Fixed/Security** only → patch.
 
+If the change needs action from someone running the bot beyond `update.sh` (a new `.env` setting, a manual step, a Discord Developer Portal change), also add it to [UPGRADING.md](UPGRADING.md) under `## [Unreleased]`, in a **Settings**, **Manual steps** or **Discord Developer Portal** subsection. Changes that need nothing done stay in the CHANGELOG only.
+
 ### 5. Update the docs
 
 If the change affects how the bot is used or run, update the matching docs in the same PR:
