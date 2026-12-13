@@ -70,9 +70,9 @@ describe('news poller', () => {
             sent.map(({ channelId }) => channelId),
             ['channel-a', 'channel-b'],
         );
-        assert.equal(isPostSeen(a, officialPost.gid), true);
-        assert.equal(isPostSeen(b, officialPost.gid), true);
-        assert.equal(isPostSeen(unset, officialPost.gid), false);
+        assert.equal(isPostSeen(a, 'steam-api', officialPost.gid), true);
+        assert.equal(isPostSeen(b, 'steam-api', officialPost.gid), true);
+        assert.equal(isPostSeen(unset, 'steam-api', officialPost.gid), false);
     });
 
     it('does not post the same post twice', async (t) => {
@@ -236,7 +236,7 @@ describe('news poller', () => {
             sent.map(({ embed }) => embed?.toJSON().title),
             ['Gameplay Update'],
         );
-        assert.equal(isPostSeen(guild, articlePost.gid), false);
+        assert.equal(isPostSeen(guild, 'steam-api', articlePost.gid), false);
     });
 
     it('also posts third-party articles in all mode, without a thread', async (t) => {
@@ -305,7 +305,7 @@ describe('news poller', () => {
 
         await poll(client);
         assert.deepEqual(sent, []);
-        assert.equal(isPostSeen(voice, officialPost.gid), false);
+        assert.equal(isPostSeen(voice, 'steam-api', officialPost.gid), false);
     });
 
     it('keeps posting to other servers when one server fails', async (t) => {
@@ -321,8 +321,8 @@ describe('news poller', () => {
             sent.map(({ channelId }) => channelId),
             ['channel-1'],
         );
-        assert.equal(isPostSeen(broken, officialPost.gid), false);
-        assert.equal(isPostSeen(working, officialPost.gid), true);
+        assert.equal(isPostSeen(broken, 'steam-api', officialPost.gid), false);
+        assert.equal(isPostSeen(working, 'steam-api', officialPost.gid), true);
     });
 
     it('posts to every server when there are more servers than it posts to at once', async (t) => {
@@ -372,7 +372,7 @@ describe('news poller', () => {
             sent.map(({ channelId }) => channelId),
             ['channel-2'],
         );
-        assert.equal(isPostSeen(blocked, officialPost.gid), false);
+        assert.equal(isPostSeen(blocked, 'steam-api', officialPost.gid), false);
         assert.match(
             output.warn[0] ?? '',
             /Missing permissions in news channel channel-1: Embed Links, Create Public Threads, Send Messages in Threads/,
@@ -406,7 +406,7 @@ describe('news poller', () => {
         mockNews(t, [officialPost]);
 
         await poll(client);
-        assert.equal(isPostSeen(failing, officialPost.gid), true);
+        assert.equal(isPostSeen(failing, 'steam-api', officialPost.gid), true);
         assert.deepEqual(
             sent.map(({ channelId }) => channelId),
             ['channel-2'],

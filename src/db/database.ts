@@ -50,15 +50,20 @@ export const runMigrations = (target: DatabaseSync, allMigrations: readonly stri
     }
 };
 
-// Removes seen posts older than 30 days that are no longer in the news feed. A post still in
-// the feed keeps its row however old it is, otherwise it would be posted again.
-export const pruneSeenPosts = (feedPostIds: readonly string[]): void => {
+// Where a news post came from. Each source has its own post IDs, so seen posts are tracked
+// per source.
+export type NewsSource = 'steam-api' | 'steam-rss';
+
+// Removes a source's seen posts older than 30 days that are no longer in its feed. A post still
+// in the feed keeps its row however old it is, otherwise it would be posted again.
+export const pruneSeenPosts = (source: NewsSource, feedPostIds: readonly string[]): void => {
     if (feedPostIds.length === 0) return;
     db.prepare(
         `DELETE FROM seen_posts
-         WHERE seen_at < datetime('now', '-30 days')
+         WHERE source = ?
+           AND seen_at < datetime('now', '-30 days')
            AND post_id NOT IN (SELECT value FROM json_each(?))`,
-    ).run(JSON.stringify(feedPostIds));
+    ).run(source, JSON.stringify(feedPostIds));
 };
 
 runMigrations(db, migrations);
@@ -115,16 +120,17 @@ export const setPingRole = (guildId: string, roleId: string | null): void => {
     db.prepare('UPDATE config SET role_id = ? WHERE guild_id = ?').run(roleId, guildId);
 };
 
-export const isPostSeen = (guildId: string, postId: string): boolean => {
+export const isPostSeen = (guildId: string, source: NewsSource, postId: string): boolean => {
     const row = db
-        .prepare('SELECT 1 FROM seen_posts WHERE guild_id = ? AND post_id = ?')
-        .get(guildId, postId);
+        .prepare('SELECT 1 FROM seen_posts WHERE guild_id = ? AND source = ? AND post_id = ?')
+        .get(guildId, source, postId);
     return row !== undefined;
 };
 
-export const markPostSeen = (guildId: string, postId: string): void => {
-    db.prepare('INSERT OR IGNORE INTO seen_posts (guild_id, post_id) VALUES (?, ?)').run(
+export const markPostSeen = (guildId: string, source: NewsSource, postId: string): void => {
+    db.prepare('INSERT OR IGNORE INTO seen_posts (guild_id, source, post_id) VALUES (?, ?, ?)').run(
         guildId,
+        source,
         postId,
     );
 };

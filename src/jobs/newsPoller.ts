@@ -100,10 +100,10 @@ const postNewsToGuild = async (
         mode === 'official' ? posts.filter((p) => p.feedname === OFFICIAL_FEED) : posts;
 
     for (const post of filteredPosts) {
-        if (isPostSeen(guildId, post.gid)) continue;
+        if (isPostSeen(guildId, 'steam-api', post.gid)) continue;
 
         logger.info(`[${guildId}] Attempting to post: "${post.title}" [${post.gid}]`);
-        markPostSeen(guildId, post.gid); // mark first so failed sends don't retry forever
+        markPostSeen(guildId, 'steam-api', post.gid); // mark first so failed sends don't retry forever
 
         const embed = await getNewsEmbed(embeds, post);
 
@@ -162,7 +162,10 @@ export const poll = async (client: Client<true>): Promise<void> => {
 
     try {
         const posts = await fetchDeadlockNews();
-        pruneSeenPosts(posts.map((post) => post.gid));
+        pruneSeenPosts(
+            'steam-api',
+            posts.map((post) => post.gid),
+        );
         const embeds: NewsEmbeds = new Map();
 
         // Each server on its own, so one server's error doesn't stop news for the rest.

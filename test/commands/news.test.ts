@@ -136,8 +136,8 @@ describe('/news set-channel', () => {
         );
         assert.equal(content, 'Deadlock news will now be posted in <#c1>');
         assert.equal(getNewsChannel(guild), 'c1');
-        assert.equal(isPostSeen(guild, '1'), true);
-        assert.equal(isPostSeen(guild, '2'), true);
+        assert.equal(isPostSeen(guild, 'steam-api', '1'), true);
+        assert.equal(isPostSeen(guild, 'steam-api', '2'), true);
     });
 
     it('accepts announcement channels', async (t) => {
@@ -160,7 +160,7 @@ describe('/news set-channel', () => {
 
         await run(guild, 'set-channel', { channel: textChannel('c2') });
         assert.equal(getNewsChannel(guild), 'c2');
-        assert.equal(isPostSeen(guild, '3'), false);
+        assert.equal(isPostSeen(guild, 'steam-api', '3'), false);
     });
 
     it('still sets the channel when the feed can not be fetched', async (t) => {

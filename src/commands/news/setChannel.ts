@@ -43,7 +43,7 @@ export const handleSetChannel = async (interaction: ChatInputCommandInteraction)
     if (!getNewsChannel(interaction.guildId!)) {
         try {
             const posts = await fetchDeadlockNews();
-            for (const post of posts) markPostSeen(interaction.guildId!, post.gid);
+            for (const post of posts) markPostSeen(interaction.guildId!, 'steam-api', post.gid);
         } catch (error) {
             logger.error(`[${interaction.guildId}] Failed to skip existing news feed`, error);
         }

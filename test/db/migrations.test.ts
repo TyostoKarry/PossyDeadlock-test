@@ -35,7 +35,12 @@ describe('migrations', () => {
         ]);
         assert.ok(columnNames(db, 'heroes').includes('hero_type'));
         assert.ok(columnNames(db, 'heroes').includes('complexity'));
-        assert.deepEqual(columnNames(db, 'seen_posts'), ['guild_id', 'post_id', 'seen_at']);
+        assert.deepEqual(columnNames(db, 'seen_posts'), [
+            'guild_id',
+            'source',
+            'post_id',
+            'seen_at',
+        ]);
     });
 
     it('log each migration as it is applied', (t) => {
@@ -97,6 +102,40 @@ describe('migrations', () => {
             [
                 { guild_id: 'guild-a', post_id: 'post-1', seen_at: '2026-10-01 10:00:00' },
                 { guild_id: 'guild-b', post_id: 'post-1', seen_at: '2026-10-01 10:00:00' },
+            ],
+        );
+    });
+
+    it('keep existing seen posts as News API posts in migration 6', (t) => {
+        captureConsole(t);
+        const db = new DatabaseSync(':memory:');
+        runMigrations(db, migrations.slice(0, 5));
+        db.exec(`
+            INSERT INTO seen_posts (guild_id, post_id, seen_at)
+            VALUES ('guild-a', 'post-1', '2026-10-01 10:00:00'), ('guild-b', 'post-2', '2026-11-01 10:00:00');
+        `);
+
+        runMigrations(db, migrations.slice(0, 6));
+        assert.deepEqual(
+            db
+                .prepare(
+                    'SELECT guild_id, source, post_id, seen_at FROM seen_posts ORDER BY guild_id',
+                )
+                .all()
+                .map((row) => ({ ...row })),
+            [
+                {
+                    guild_id: 'guild-a',
+                    source: 'steam-api',
+                    post_id: 'post-1',
+                    seen_at: '2026-10-01 10:00:00',
+                },
+                {
+                    guild_id: 'guild-b',
+                    source: 'steam-api',
+                    post_id: 'post-2',
+                    seen_at: '2026-11-01 10:00:00',
+                },
             ],
         );
     });
