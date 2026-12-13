@@ -5,6 +5,7 @@ import {
     extractNewsImageUrl,
     fetchNewsOgImageUrl,
     formatRelativeTime,
+    htmlToText,
     pingRoleMention,
     splitIntoSections,
     stripHtml,
@@ -93,6 +94,67 @@ describe('stripHtml', () => {
 
     it('removes escaping backslashes and collapses blank lines', () => {
         assert.equal(stripHtml('First\n\n\n\nSecond \\[x'), 'First\n\nSecond [x');
+    });
+});
+
+// Excerpts from real posts in Steam's RSS feed, December 2026.
+describe('htmlToText', () => {
+    it('ends a line at each paragraph and keeps empty paragraphs as blank lines', () => {
+        const html =
+            '<p class="bb_paragraph">- Hero base health reduced by 8%.</p><p class="bb_paragraph">- Bullet damage growth per boon increased for all heroes by 5%</p><p class="bb_paragraph"></p><p class="bb_paragraph">- First kill bounty increased</p>';
+        assert.equal(
+            htmlToText(html),
+            '- Hero base health reduced by 8%.\n- Bullet damage growth per boon increased for all heroes by 5%\n\n- First kill bounty increased',
+        );
+    });
+
+    it('drops images and starts the text after them', () => {
+        const html =
+            '<img src="https://clan.akamai.steamstatic.com/images/45164767/fb709e88002782300e59984d73975e4869bb3688/english.png" data-fallback-src="https://clan.akamai.steamstatic.com/images/45164767/fb709e88002782300e59984d73975e4869bb3688.png" onerror="this.onerror=null; this.src=this.dataset.fallbackSrc;"><br>Winter winds have breezed through Manhattan.';
+        assert.equal(htmlToText(html), 'Winter winds have breezed through Manhattan.');
+    });
+
+    it('puts headings on their own line and keeps the text of bold and italic', () => {
+        const html =
+            'curious <i>Halloween Cauldrons</i> that grant willing trick-or-treaters delicious candy.</p><div class="bb_h3"><b>New this year - Halloween Cauldrons:</b></div><p class="bb_paragraph">As you walk down the streets of Manhattan</p>';
+        assert.equal(
+            htmlToText(html),
+            'curious Halloween Cauldrons that grant willing trick-or-treaters delicious candy.\nNew this year - Halloween Cauldrons:\nAs you walk down the streets of Manhattan',
+        );
+    });
+
+    it('turns list items into "- " lines that stay together', () => {
+        const html =
+            'points, 30+15=45).<br><br><br><b>Ranked Leaderboards:</b></p><ul class="bb_ul"><li><p class="bb_paragraph"> We\'ve reworked the backend to how leaderboards work to fix numerous bugs.</p></li><li><p class="bb_paragraph"> Each Ranked season now has its own leaderboard.</p></li></ul>';
+        assert.equal(
+            htmlToText(html),
+            "points, 30+15=45).\n\nRanked Leaderboards:\n\n- We've reworked the backend to how leaderboards work to fix numerous bugs.\n- Each Ranked season now has its own leaderboard.",
+        );
+    });
+
+    it('keeps the text of links', () => {
+        const html =
+            'that marks the end of our <a class="bb_link" href="https://steamcommunity.com/linkfilter/?u=https%3A%2F%2Fwww.playdeadlock.com%2Fcityneversleeps" target="_blank" rel=" noopener" >City Never Sleeps</a> releases.';
+        assert.equal(htmlToText(html), 'that marks the end of our City Never Sleeps releases.');
+    });
+
+    it('decodes HTML entities, and leaves unknown ones as they are', () => {
+        assert.equal(
+            htmlToText(
+                'Q&amp;A: 5 &lt; 6 &gt; 4, &quot;Rat King&quot; &#39;s &#x2014; done&nbsp;now &zzz;',
+            ),
+            'Q&A: 5 < 6 > 4, "Rat King" \'s — done now &zzz;',
+        );
+    });
+
+    it('gives text that splitIntoSections splits at the patch note sections', () => {
+        const html =
+            '<p class="bb_paragraph">Patch intro.</p><p class="bb_paragraph"></p><p class="bb_paragraph"><b>\\[ General ]</b></p><p class="bb_paragraph"></p><p class="bb_paragraph">- Hero base health reduced by 8%.</p><p class="bb_paragraph"></p><p class="bb_paragraph"><b>\\[ Heroes ]</b></p><p class="bb_paragraph"></p><p class="bb_paragraph">- Abrams: Shoulder Charge - Fixed enemies stunned by the charge not being slowed</p>';
+        assert.deepEqual(splitIntoSections(htmlToText(html)), [
+            'Patch intro.',
+            '[ General ]\n\n- Hero base health reduced by 8%.',
+            '[ Heroes ]\n\n- Abrams: Shoulder Charge - Fixed enemies stunned by the charge not being slowed',
+        ]);
     });
 });
 

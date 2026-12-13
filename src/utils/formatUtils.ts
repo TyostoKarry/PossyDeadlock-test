@@ -28,6 +28,38 @@ export const fetchNewsOgImageUrl = async (url: string): Promise<string | null> =
     }
 };
 
+const HTML_ENTITIES: Record<string, string> = {
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+    nbsp: ' ',
+};
+
+const decodeEntity = (entity: string, name: string): string => {
+    if (name.startsWith('#x') || name.startsWith('#X')) {
+        return String.fromCodePoint(parseInt(name.slice(2), 16));
+    }
+    if (name.startsWith('#')) return String.fromCodePoint(parseInt(name.slice(1), 10));
+    return HTML_ENTITIES[name.toLowerCase()] ?? entity;
+};
+
+// Turns the HTML of a post in Steam's RSS feed into plain text laid out like the News API's
+// BBCode, so stripHtml and splitIntoSections work on both. Paragraphs, line breaks and headings
+// end a line, list items become "- " lines, links keep their text and images are dropped.
+export const htmlToText = (html: string): string =>
+    html
+        .replace(/(?:<\/p>)?\s*<\/li>/gi, '')
+        .replace(/<li[^>]*>\s*(?:<p[^>]*>)?\s*/gi, '\n- ')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(?:p|div|ul|ol)>/gi, '\n')
+        .replace(/<[^>]*>/g, '')
+        .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, decodeEntity)
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
 export const stripHtml = (text: string): string => {
     return text
         .replace(/\[p\]/gi, '\n')
