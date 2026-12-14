@@ -38,6 +38,7 @@
   },
   "dependencies": {
     "discord.js": "^14.27.0",
+    "fast-xml-parser": "^5.12.1",
     "lru-cache": "^11.5.3",
     "node-cron": "^4.6.0",
     "zod": "^4.6.7"
