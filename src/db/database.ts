@@ -127,6 +127,13 @@ export const isPostSeen = (guildId: string, source: NewsSource, postId: string):
     return row !== undefined;
 };
 
+export const hasSeenPosts = (guildId: string, source: NewsSource): boolean => {
+    const row = db
+        .prepare('SELECT 1 FROM seen_posts WHERE guild_id = ? AND source = ? LIMIT 1')
+        .get(guildId, source);
+    return row !== undefined;
+};
+
 export const markPostSeen = (guildId: string, source: NewsSource, postId: string): void => {
     db.prepare('INSERT OR IGNORE INTO seen_posts (guild_id, source, post_id) VALUES (?, ?, ?)').run(
         guildId,

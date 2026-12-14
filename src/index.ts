@@ -17,8 +17,8 @@ client.on(Events.InteractionCreate, (interaction) =>
 client.once(Events.ClientReady, async (readyClient) => {
     logger.info(`Ready! Logged in as ${readyClient.user.tag} [${process.env.ENVIRONMENT}]`);
 
-    const { startNewsPoller } = await import('./jobs/newsPoller.js');
-    startNewsPoller(readyClient);
+    const { startNewsPollers } = await import('./jobs/newsPoller.js');
+    void startNewsPollers(readyClient);
     const { startHeroPoller } = await import('./jobs/heroPoller.js');
     startHeroPoller();
     const { startBackupJob } = await import('./jobs/backupJob.js');

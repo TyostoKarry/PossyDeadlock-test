@@ -22,6 +22,7 @@ import {
     getPingRole,
     getRandomHero,
     getSteamLink,
+    hasSeenPosts,
     isPostSeen,
     markPostSeen,
     refreshHeroCache,
@@ -95,6 +96,15 @@ describe('seen posts', () => {
         markPostSeen('guild-d', 'steam-rss', 'post-1');
         assert.equal(isPostSeen('guild-d', 'steam-api', 'post-1'), true);
         assert.equal(isPostSeen('guild-d', 'steam-rss', 'post-1'), true);
+    });
+
+    it('can be checked for any post from a source', () => {
+        assert.equal(hasSeenPosts('guild-e', 'steam-api'), false);
+
+        markPostSeen('guild-e', 'steam-api', 'post-1');
+        assert.equal(hasSeenPosts('guild-e', 'steam-api'), true);
+        assert.equal(hasSeenPosts('guild-e', 'steam-rss'), false);
+        assert.equal(hasSeenPosts('guild-f', 'steam-api'), false);
     });
 
     it('can be marked more than once', () => {
