@@ -27,6 +27,8 @@ import { mockFetch } from '../helpers/fetch.js';
 import { chatInput, embedOf, onlyResponse, payloadOf } from '../helpers/interactions.js';
 import type { CommandResponse } from '../helpers/interactions.js';
 import { allNewsPermissions } from '../helpers/newsClient.js';
+import { rssFeed } from '../helpers/rssFeed.js';
+import type { RssPost } from '../helpers/rssFeed.js';
 
 const fakeChannel = <T extends TextChannel | NewsChannel>(
     prototype: T,
@@ -53,22 +55,44 @@ const guildWith = (channel: TextChannel | NewsChannel): unknown => ({
 const role = (id: string): Role =>
     Object.assign(Object.create(Role.prototype) as Role, { id, name: 'Patch Notes' });
 
-const post = (gid: string, feedname = OFFICIAL_FEED): SteamNewsPost => ({
+const apiPost = (gid: string, feedname = OFFICIAL_FEED, date = 1761998400): SteamNewsPost => ({
     gid,
     title: `Post ${gid}`,
-    url: `https://store.steampowered.com/news/app/1422450/view/${gid}`,
+    url: `https://example.com/${gid}`,
     author: 'Yoshi',
     contents: `[p]Contents of ${gid}[/p]<img src="https://cdn.example.com/${gid}.png">`,
-    date: 1761998400,
+    date,
     feedname,
 });
 
-const mockNews = (t: TestContext, posts: SteamNewsPost[] | 'fail'): void => {
-    mockFetch(t, () =>
-        posts === 'fail'
-            ? new Response('', { status: 503 })
-            : Response.json({ appnews: { newsitems: posts } }),
-    );
+const article = (gid: string, date?: number): SteamNewsPost =>
+    apiPost(gid, 'third_party_feed', date);
+
+const rssPost = (id: string, date = 1761998400): RssPost => ({
+    id,
+    title: `Post ${id}`,
+    description: `<p class="bb_paragraph">Contents of ${id}</p>`,
+    date,
+    imageUrl: `https://cdn.example.com/${id}.png`,
+});
+
+interface FakeNews {
+    rss?: RssPost[] | 'fail';
+    api?: SteamNewsPost[] | 'fail';
+}
+
+// Both of Steam's news sources, empty unless given. Returns the URLs fetched.
+const mockNews = (t: TestContext, { rss = [], api = [] }: FakeNews): string[] => {
+    const fetched: string[] = [];
+    mockFetch(t, (url) => {
+        fetched.push(url);
+        const posts = url.startsWith('https://store.steampowered.com/feeds/') ? rss : api;
+        if (posts === 'fail') return new Response('', { status: 503 });
+        return posts === rss
+            ? new Response(rssFeed(posts as RssPost[]))
+            : Response.json({ appnews: { newsitems: posts } });
+    });
+    return fetched;
 };
 
 // Each test uses its own server, since the database is shared within this file.
@@ -126,24 +150,25 @@ describe('/news', () => {
 });
 
 describe('/news set-channel', () => {
-    it('sets the channel and skips the posts already in the feed', async (t) => {
+    it('sets the channel and skips the posts already in both feeds', async (t) => {
         captureConsole(t);
         const guild = newGuild();
-        mockNews(t, [post('1'), post('2')]);
+        mockNews(t, { rss: [rssPost('2001')], api: [apiPost('1001'), article('1002')] });
 
         const content = privateReply(
             await run(guild, 'set-channel', { channel: textChannel('c1') }),
         );
         assert.equal(content, 'Deadlock news will now be posted in <#c1>');
         assert.equal(getNewsChannel(guild), 'c1');
-        assert.equal(isPostSeen(guild, 'steam-api', '1'), true);
-        assert.equal(isPostSeen(guild, 'steam-api', '2'), true);
+        assert.equal(isPostSeen(guild, 'steam-rss', '2001'), true);
+        assert.equal(isPostSeen(guild, 'steam-api', '1001'), true);
+        assert.equal(isPostSeen(guild, 'steam-api', '1002'), true);
     });
 
     it('accepts announcement channels', async (t) => {
         captureConsole(t);
         const guild = newGuild();
-        mockNews(t, []);
+        mockNews(t, {});
 
         const content = privateReply(
             await run(guild, 'set-channel', { channel: announcementChannel('a1') }),
@@ -152,25 +177,39 @@ describe('/news set-channel', () => {
         assert.equal(getNewsChannel(guild), 'a1');
     });
 
-    it('only skips the feed the first time', async (t) => {
+    it('only skips the feeds the first time', async (t) => {
         captureConsole(t);
         const guild = newGuild();
         setNewsChannel(guild, 'c1');
-        mockNews(t, [post('3')]);
+        mockNews(t, { rss: [rssPost('2003')], api: [article('1003')] });
 
         await run(guild, 'set-channel', { channel: textChannel('c2') });
         assert.equal(getNewsChannel(guild), 'c2');
-        assert.equal(isPostSeen(guild, 'steam-api', '3'), false);
+        assert.equal(isPostSeen(guild, 'steam-rss', '2003'), false);
+        assert.equal(isPostSeen(guild, 'steam-api', '1003'), false);
     });
 
-    it('still sets the channel when the feed can not be fetched', async (t) => {
+    it('still skips third-party news and sets the channel when the RSS feed is down', async (t) => {
         const output = captureConsole(t);
         const guild = newGuild();
-        mockNews(t, 'fail');
+        mockNews(t, { rss: 'fail', api: [apiPost('1004'), article('1005')] });
 
         await run(guild, 'set-channel', { channel: textChannel('c1') });
         assert.equal(getNewsChannel(guild), 'c1');
-        assert.match(output.error[0] ?? '', /Failed to skip existing news feed/);
+        assert.equal(isPostSeen(guild, 'steam-api', '1004'), true);
+        assert.equal(isPostSeen(guild, 'steam-api', '1005'), true);
+        assert.match(output.error[0] ?? '', /Failed to skip existing official news/);
+    });
+
+    it('still skips official news and sets the channel when the News API is down', async (t) => {
+        const output = captureConsole(t);
+        const guild = newGuild();
+        mockNews(t, { rss: [rssPost('2004')], api: 'fail' });
+
+        await run(guild, 'set-channel', { channel: textChannel('c1') });
+        assert.equal(getNewsChannel(guild), 'c1');
+        assert.equal(isPostSeen(guild, 'steam-rss', '2004'), true);
+        assert.match(output.error[0] ?? '', /Failed to skip existing third-party news/);
     });
 
     it('refuses channels that are not text or announcement channels', async () => {
@@ -387,9 +426,9 @@ describe('/news config', () => {
 });
 
 describe('/news last-post', () => {
-    it('shows the newest official post', async (t) => {
+    it('shows the newest official post from the RSS feed', async (t) => {
         captureConsole(t);
-        mockNews(t, [post('article', 'third_party_feed'), post('official')]);
+        const fetched = mockNews(t, { rss: [rssPost('2001', 100), rssPost('2002', 200)] });
         const responses = await run(newGuild(), 'last-post');
 
         assert.deepEqual(
@@ -398,40 +437,55 @@ describe('/news last-post', () => {
         );
         assert.equal(payloadOf(responses[0] as CommandResponse).flags, MessageFlags.Ephemeral);
         const embed = embedOf(responses[1] as CommandResponse);
-        assert.equal(embed.title, 'Post official');
-        assert.equal(embed.description, 'Contents of official...');
-        assert.equal(embed.url, 'https://store.steampowered.com/news/app/1422450/view/official');
-        assert.equal(embed.image?.url, 'https://cdn.example.com/official.png');
-        assert.equal(embed.footer?.text, 'By Yoshi');
+        assert.equal(embed.title, 'Post 2002');
+        assert.equal(embed.description, 'Contents of 2002...');
+        assert.equal(embed.url, 'https://store.steampowered.com/news/app/1422450/view/2002');
+        assert.equal(embed.image?.url, 'https://cdn.example.com/2002.png');
+        assert.equal(embed.footer?.text, 'Steam announcement');
+        assert.deepEqual(fetched, ['https://store.steampowered.com/feeds/news/app/1422450/']);
     });
 
-    it('includes third-party articles in all mode', async (t) => {
+    it('shows a newer third-party article in all mode', async (t) => {
         captureConsole(t);
         const guild = newGuild();
         setNewsChannel(guild, 'c1');
         setNewsMode(guild, 'all');
-        mockNews(t, [post('article', 'third_party_feed'), post('official')]);
-        const responses = await run(guild, 'last-post');
-        assert.equal(embedOf(responses[1] as CommandResponse).title, 'Post article');
+        mockNews(t, {
+            rss: [rssPost('2001', 100)],
+            api: [apiPost('1001', OFFICIAL_FEED, 300), article('1002', 200)],
+        });
+        const embed = embedOf((await run(guild, 'last-post'))[1] as CommandResponse);
+        assert.equal(embed.title, 'Post 1002');
+        assert.equal(embed.footer?.text, 'By Yoshi');
+    });
+
+    it('shows a newer official post in all mode', async (t) => {
+        captureConsole(t);
+        const guild = newGuild();
+        setNewsChannel(guild, 'c1');
+        setNewsMode(guild, 'all');
+        mockNews(t, { rss: [rssPost('2001', 300)], api: [article('1002', 200)] });
+        const embed = embedOf((await run(guild, 'last-post'))[1] as CommandResponse);
+        assert.equal(embed.title, 'Post 2001');
     });
 
     it('can be posted publicly', async (t) => {
         captureConsole(t);
-        mockNews(t, [post('official')]);
+        mockNews(t, { rss: [rssPost('2001')] });
         const responses = await run(newGuild(), 'last-post', { strings: { visibility: 'public' } });
         assert.equal(payloadOf(responses[0] as CommandResponse).flags, undefined);
     });
 
     it('says when there are no posts', async (t) => {
         captureConsole(t);
-        mockNews(t, [post('article', 'third_party_feed')]);
+        mockNews(t, { api: [article('1002')] });
         const responses = await run(newGuild(), 'last-post');
         assert.equal(payloadOf(responses[1] as CommandResponse).content, 'No news posts found.');
     });
 
     it('says when the news can not be fetched', async (t) => {
         const output = captureConsole(t);
-        mockNews(t, 'fail');
+        mockNews(t, { rss: 'fail' });
         const responses = await run(newGuild(), 'last-post');
         assert.equal(
             payloadOf(responses[1] as CommandResponse).content,

@@ -8,6 +8,27 @@ import {
 import { logger } from '../../utils/logger.js';
 import { fetchDeadlockNews } from '../../utils/steamApi.js';
 import { isNewsPostChannel, missingNewsPermissions } from '../../utils/newsPermissions.js';
+import { fetchOfficialNews } from '../../utils/steamRss.js';
+
+const skipOfficialNews = async (guildId: string): Promise<void> => {
+    try {
+        const posts = await fetchOfficialNews();
+        for (const post of posts) markPostSeen(guildId, 'steam-rss', post.id);
+    } catch (error) {
+        logger.error(`[${guildId}] Failed to skip existing official news`, error);
+    }
+};
+
+// Marks official posts too, not only third-party articles. If the RSS feed is down, their rows
+// make the first official poll skip the current posts instead of posting them.
+const skipNewsApiNews = async (guildId: string): Promise<void> => {
+    try {
+        const posts = await fetchDeadlockNews();
+        for (const post of posts) markPostSeen(guildId, 'steam-api', post.gid);
+    } catch (error) {
+        logger.error(`[${guildId}] Failed to skip existing third-party news`, error);
+    }
+};
 
 export const handleSetChannel = async (interaction: ChatInputCommandInteraction): Promise<void> => {
     const channel = interaction.options.getChannel('channel');
@@ -39,14 +60,13 @@ export const handleSetChannel = async (interaction: ChatInputCommandInteraction)
         return;
     }
 
-    // First-time setup: skip the existing feed so the first poll doesn't post a backlog
+    // First-time setup: skip the posts already in both feeds, so the first polls don't post a
+    // backlog. Both at once, since Discord needs the repoly within 3 seconds.
     if (!getNewsChannel(interaction.guildId!)) {
-        try {
-            const posts = await fetchDeadlockNews();
-            for (const post of posts) markPostSeen(interaction.guildId!, 'steam-api', post.gid);
-        } catch (error) {
-            logger.error(`[${interaction.guildId}] Failed to skip existing news feed`, error);
-        }
+        await Promise.all([
+            skipOfficialNews(interaction.guildId!),
+            skipNewsApiNews(interaction.guildId!),
+        ]);
     }
 
     setNewsChannel(interaction.guildId!, channel.id);

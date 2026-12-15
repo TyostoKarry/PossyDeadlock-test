@@ -1,6 +1,6 @@
 import cron from 'node-cron';
 import type { Client } from 'discord.js';
-import { fetchDeadlockNews, OFFICIAL_FEED, type SteamNewsPost } from '../utils/steamApi.js';
+import { fetchDeadlockNews } from '../utils/steamApi.js';
 import {
     getNewsChannel,
     getNewsMode,
@@ -10,9 +10,9 @@ import {
     runInTransaction,
 } from '../db/database.js';
 import { logger } from '../utils/logger.js';
-import { extractNewsImageUrl } from '../utils/formatUtils.js';
-import { postNewsToGuilds, type NewsPost } from './postNews.js';
+import { postNewsToGuilds } from './postNews.js';
 import { fetchOfficialNews, type OfficialNewsPost } from '../utils/steamRss.js';
+import { isThirdParty, officialToNewsPost, thirdPartyToNewsPost } from './newsSources.js';
 
 type Poll = (client: Client<true>) => Promise<void>;
 
@@ -38,21 +38,6 @@ const createPoll = (name: string, run: Poll): Poll => {
         }
     };
 };
-
-const officialToNewsPost = (post: OfficialNewsPost): NewsPost => ({
-    ...post,
-    footer: 'Steam announcement',
-});
-
-const thirdPartyToNewsPost = (post: SteamNewsPost): NewsPost => ({
-    id: post.gid,
-    title: post.title,
-    url: post.url,
-    contents: post.contents,
-    date: post.date,
-    imageUrl: extractNewsImageUrl(post.contents),
-    footer: `By ${post.author}`,
-});
 
 // Official posts used to come from the News API, under other IDs. A server that has only seen
 // posts from there has already got the current official posts, so they're marked as seen. A
@@ -86,12 +71,14 @@ export const pollOfficialNews = createPoll('Official news', async (client) => {
 
 export const pollThirdPartyNews = createPoll('Third-party news', async (client) => {
     const posts = await fetchDeadlockNews();
+    // With the official posts' IDs too: a server's seen News API posts are how the official poll
+    // tells that it used the bot before RSS, so they're kept while they're in the feed.
     pruneSeenPosts(
         'steam-api',
         posts.map((post) => post.gid),
     );
 
-    const thirdParty = posts.filter((post) => post.feedname !== OFFICIAL_FEED);
+    const thirdParty = posts.filter(isThirdParty);
     const guildIds = [...client.guilds.cache.keys()];
 
     await postNewsToGuilds(client, thirdParty.map(thirdPartyToNewsPost), {

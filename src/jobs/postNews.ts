@@ -61,7 +61,7 @@ const fetchNewsChannel = async (
     }
 };
 
-const buildNewsEmbed = async (post: NewsPost): Promise<EmbedBuilder> => {
+export const buildNewsEmbed = async (post: NewsPost): Promise<EmbedBuilder> => {
     const description = stripHtml(post.contents).slice(0, 300);
     const embed = new EmbedBuilder()
         .setTitle(post.title)
