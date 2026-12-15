@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-15
+
 ### Added
 
 - `docs/UPGRADING.md` lists what to do when upgrading to each release, beyond running `update.sh`: new settings, manual steps and Discord Developer Portal changes, or "No manual steps." Each release's notes now include its upgrade steps under **Upgrading**.
@@ -125,7 +127,8 @@ Initial release. The bot monitors the Steam News API and posts Deadlock updates 
 - `/news config` — view current configuration
 - `/news last-post` — fetch the latest post on demand
 
-[Unreleased]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.2.1...v0.9.0
 [0.2.1]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/TyostoKarry/PossyDeadlock/compare/v0.1.1...v0.2.0
