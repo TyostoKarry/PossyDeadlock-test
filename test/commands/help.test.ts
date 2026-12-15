@@ -77,6 +77,22 @@ describe('/help', () => {
         }
     });
 
+    it('names the news sources in the general help', async (t) => {
+        captureConsole(t);
+        const field = embedOf(await showHelp()).fields?.find(({ name }) => name === 'Data Sources');
+        assert.match(field?.value ?? '', /Steam RSS feed — official news and patch notes/);
+        assert.match(field?.value ?? '', /Steam News API — third-party articles/);
+    });
+
+    it('says how often each news mode is checked', async (t) => {
+        captureConsole(t);
+        const field = embedOf(await showHelp('news')).fields?.find(
+            ({ name }) => name === '/news set-mode <mode>',
+        );
+        assert.match(field?.value ?? '', /`official` \(default\) .* every 2 minutes/);
+        assert.match(field?.value ?? '', /`all` .* every 15 minutes/);
+    });
+
     it('switches topic from the menu', async () => {
         const response = await selectTopic('steam');
         assert.equal(response.method, 'update');

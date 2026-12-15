@@ -12,7 +12,7 @@ export const buildNewsHelpEmbed = (): EmbedBuilder =>
             },
             {
                 name: '/news set-mode <mode>',
-                value: '`official` (default) — Valve patch notes only\n`all` — includes third-party articles too',
+                value: '`official` (default) — Valve patch notes only, checked every 2 minutes\n`all` — also third-party articles, checked every 15 minutes',
             },
             {
                 name: '/news set-ping-role [role]',

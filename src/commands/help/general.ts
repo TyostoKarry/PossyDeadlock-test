@@ -9,7 +9,7 @@ export const buildGeneralEmbed = (): EmbedBuilder =>
         .addFields(
             {
                 name: 'Data Sources',
-                value: '- Steam News API — news and patch notes\n- [deadlock-api.com](https://deadlock-api.com) — hero stats',
+                value: '- Steam RSS feed — official news and patch notes\n- Steam News API — third-party articles\n- [deadlock-api.com](https://deadlock-api.com) — hero stats',
             },
             {
                 name: 'Command Groups',

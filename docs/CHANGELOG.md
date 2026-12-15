@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `docs/UPGRADING.md` lists what to do when upgrading to each release, beyond running `update.sh`: new settings, manual steps and Discord Developer Portal changes, or "No manual steps." Each release's notes now include its upgrade steps under **Upgrading**.
 
+### Changed
+
+- Official news and patch notes now arrive within a few minutes of Valve posting them, instead of up to an hour later. They come from Steam's RSS feed, checked every 2 minutes. Third-party articles in `all` mode still come from the Steam News API, now checked every 15 minutes. Adds the `fast-xml-parser` dependency.
+- The first check after upgrading marks the current official posts as seen without posting them, so they aren't posted again.
+- Official posts have "Steam announcement" as their footer instead of the author's name, since the RSS feed has no author.
+- `/news set-channel` also skips the official posts already in the RSS feed, and `/news last-post` shows the newest official post from the RSS feed, or in `all` mode the newer of that and the newest third-party article.
+
+### Fixed
+
+- When several news posts are new at once, for example after the bot was offline, they're now posted oldest first instead of newest first.
+- Steam News API requests now time out after 15 seconds, so a stalled request no longer stops news from being posted.
+
 ## [0.9.0] - 2026-12-10
 
 ### Added
