@@ -33,6 +33,8 @@ Set the channel where Deadlock news will be posted.
 
 In an announcement channel, each news post is also published, so servers that follow the channel get it too. The patch notes thread stays in your server; followers get the post with its link. If a ping role is set, the published copy keeps the role mention, which following servers see as an unknown role. Discord allows 10 publishes per channel per hour; past that, posts still appear in your server but aren't published, and you can publish them by hand.
 
+The first time a channel is set, the posts already in the news feeds are marked as seen, so only news published from then on is posted.
+
 The bot needs these permissions in the channel: **View Channel**, **Send Messages**, **Embed Links**, **Create Public Threads** and **Send Messages in Threads** (the last two for patch notes threads). A channel where any of them is missing is refused, and the reply lists what's missing. If permissions are removed later, the bot skips that server until they're fixed. No posts are lost: they go out once the bot can post again.
 
 **Examples:**
@@ -51,10 +53,10 @@ Set the type of Deadlock news to post.
 | `mode` | Yes | `official` or `all` |
 
 **Modes:**
-- `official` (default) — Valve patch notes only (`steam_community_announcements`)
-- `all` — all news including third-party articles (PC Gamer, PCGamesN, etc.)
+- `official` (default) — Valve's own posts and patch notes only, from Steam's RSS feed, checked every 2 minutes
+- `all` — also third-party articles (PC Gamer, PCGamesN, etc.) from the Steam News API, checked every 15 minutes
 
-Official posts also get a full patch notes thread created automatically with sections split out.
+Official posts also get a full patch notes thread created automatically with sections split out. When several posts are new at once, they're posted oldest first.
 
 ---
 
@@ -93,7 +95,7 @@ Show the most recent Deadlock news post based on the current news mode.
 |---|---|---|
 | `visibility` | No | `Private` (default) or `Public`. Choose `Public` to post the reply in the channel. |
 
-Fetches live from the Steam News API and shows the latest entry as an embed, with the title linking to the original post and a preview image when available.
+Fetches live from Steam and shows the latest post as an embed, with the title linking to the original post and a preview image when available. In `official` mode that's the newest official post; in `all` mode it's the newest of that and the newest third-party article.
 
 **Examples:**
 - `/news last-post` — shows the latest post, only to you

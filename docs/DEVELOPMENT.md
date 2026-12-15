@@ -140,11 +140,14 @@ src/
       003_hero_type_complexity.ts — adds hero type and complexity columns
       004_seen_posts_per_guild.ts — tracks seen posts per server
       005_steam_links.ts          — Discord user to Steam account links
+      006_seen_posts_source.ts    — tracks seen posts per news source
       index.ts                    — ordered list of migrations
   jobs/
     backupJob.ts      — cron job for automatic database backups (daily at 05:00)
     heroPoller.ts     — cron job for polling deadlock-api.com (on startup, then daily at 06:00)
-    newsPoller.ts     — cron job for polling Steam news (every 5 minutes)
+    newsPoller.ts     — cron jobs for official news (RSS, every 2 minutes) and third-party news (every 15 minutes)
+    newsSources.ts    — turns posts from each source into the shared post shape
+    postNews.ts       — posts news to every server's news channel
   schemas/
     heroes.ts         — zod schemas for deadlock-api.com responses
   types/
@@ -156,6 +159,7 @@ src/
     formatUtils.ts    — HTML/BBCode stripping and section splitting
     logger.ts         — timestamped logger
     steamApi.ts       — Steam News API client
+    steamRss.ts       — Steam RSS feed client for official news
     steamId.ts        — Steam ID parsing and conversion
     version.ts        — bot version from package.json
     visibility.ts     — the visibility option and reply flags
@@ -163,7 +167,8 @@ src/
   interactions.ts     — routes interactions to commands, replies when a command fails
   deploy.ts           — slash command registration script
 test/                 — tests, mirroring src/ (see Testing)
-  helpers/            — fakes for fetch, console, Discord interactions and the news client
+  fixtures/           — saved real responses, such as Steam's RSS feed
+  helpers/            — fakes for fetch, console, Discord interactions, the news client and Steam's RSS feed
   setup.ts            — points every test file at an in-memory database
 scripts/
   backup.mjs          — manual database backup script (VACUUM INTO)
@@ -191,6 +196,17 @@ The poller fetches data from [deadlock-api.com](https://deadlock-api.com) via `s
 Database tables for hero data are created by the migrations in `src/db/migrations/`, which run automatically on startup via `runMigrations`, a `PRAGMA user_version`-based migration runner in `src/db/database.ts`. Each migration runs in a transaction with its version bump, so a failed migration leaves the database at the previous version.
 
 All deadlock-api requests time out after 15 seconds, so a stalled request fails the refresh instead of hanging it.
+
+## News
+
+News comes from two sources, each polled by its own job in `src/jobs/newsPoller.ts`:
+
+- **Official posts** come from Steam's RSS feed for Deadlock (`src/utils/steamRss.ts`), polled every 2 minutes. The feed is cached for 2 minutes, while the Steam News API is cached for about an hour, so this is how patch notes arrive within minutes. Its posts are HTML, which `htmlToText` in `src/utils/formatUtils.ts` turns into the same text layout as the News API's BBCode. The feed has no author, so these posts get a fixed "Steam announcement" footer.
+- **Third-party articles** come from the Steam News API (`src/utils/steamApi.ts`), polled every 15 minutes, and only go to servers in `all` mode. The API also returns the official posts, which this poll leaves out.
+
+Both polls post through `postNewsToGuilds` in `src/jobs/postNews.ts`: oldest first, to each server's news channel, with up to 10 servers at a time. Each poll skips a run while its previous one is still going.
+
+`seen_posts` tracks posted news per server and source (`steam-rss` or `steam-api`), since the two sources use different IDs for the same post. Each poll prunes only its own source's rows. A server that has seen News API posts but no RSS posts used the bot before official news came from RSS, so its first RSS poll marks the current official posts as seen instead of posting them. A server with no seen posts at all, such as after `npm run clear-seen`, gets them posted. At startup the official poll runs before the third-party one, so third-party rows can't make a server look like it came from before RSS.
 
 ## Backups
 

@@ -21,6 +21,12 @@ describe('fetchDeadlockNews', () => {
         assert.equal(new URL(calls[0]?.url ?? '').searchParams.get('appid'), '1422450');
     });
 
+    it('fetches with a timeout', async (t) => {
+        const calls = mockFetch(t, () => Response.json({ appnews: { newsitems: [post] } }));
+        await fetchDeadlockNews();
+        assert.ok(calls[0]?.init?.signal instanceof AbortSignal);
+    });
+
     it('rejects error responses with the status code', async (t) => {
         mockFetch(t, () => new Response('', { status: 503 }));
         await assert.rejects(fetchDeadlockNews(), /Steam API error: 503/);

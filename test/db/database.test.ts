@@ -22,6 +22,7 @@ import {
     getPingRole,
     getRandomHero,
     getSteamLink,
+    hasSeenPosts,
     isPostSeen,
     markPostSeen,
     refreshHeroCache,
@@ -82,16 +83,34 @@ describe('news settings', () => {
 
 describe('seen posts', () => {
     it('are tracked per server', () => {
-        markPostSeen('guild-a', 'post-1');
-        assert.equal(isPostSeen('guild-a', 'post-1'), true);
-        assert.equal(isPostSeen('guild-b', 'post-1'), false);
-        assert.equal(isPostSeen('guild-a', 'post-2'), false);
+        markPostSeen('guild-a', 'steam-api', 'post-1');
+        assert.equal(isPostSeen('guild-a', 'steam-api', 'post-1'), true);
+        assert.equal(isPostSeen('guild-b', 'steam-api', 'post-1'), false);
+        assert.equal(isPostSeen('guild-a', 'steam-api', 'post-2'), false);
+    });
+
+    it('are tracked per source, so the same ID from two sources is two posts', () => {
+        markPostSeen('guild-d', 'steam-api', 'post-1');
+        assert.equal(isPostSeen('guild-d', 'steam-rss', 'post-1'), false);
+
+        markPostSeen('guild-d', 'steam-rss', 'post-1');
+        assert.equal(isPostSeen('guild-d', 'steam-api', 'post-1'), true);
+        assert.equal(isPostSeen('guild-d', 'steam-rss', 'post-1'), true);
+    });
+
+    it('can be checked for any post from a source', () => {
+        assert.equal(hasSeenPosts('guild-e', 'steam-api'), false);
+
+        markPostSeen('guild-e', 'steam-api', 'post-1');
+        assert.equal(hasSeenPosts('guild-e', 'steam-api'), true);
+        assert.equal(hasSeenPosts('guild-e', 'steam-rss'), false);
+        assert.equal(hasSeenPosts('guild-f', 'steam-api'), false);
     });
 
     it('can be marked more than once', () => {
-        markPostSeen('guild-c', 'post-1');
-        assert.doesNotThrow(() => markPostSeen('guild-c', 'post-1'));
-        assert.equal(isPostSeen('guild-c', 'post-1'), true);
+        markPostSeen('guild-c', 'steam-api', 'post-1');
+        assert.doesNotThrow(() => markPostSeen('guild-c', 'steam-api', 'post-1'));
+        assert.equal(isPostSeen('guild-c', 'steam-api', 'post-1'), true);
     });
 });
 
@@ -271,7 +290,7 @@ describe('backupDatabase', () => {
         upsertHeroSynergy(1, 2, 0.5, 100);
         addSteamLink('user-backup', 42);
         setNewsChannel('guild-backup', 'channel-1');
-        markPostSeen('guild-backup', 'post-1');
+        markPostSeen('guild-backup', 'steam-api', 'post-1');
 
         const backupPath = backupDatabase(join(dir, 'automatic'));
         const filename = readdirSync(join(dir, 'automatic'))[0] ?? '';
@@ -300,6 +319,6 @@ describe('backupDatabase', () => {
         assert.equal(getAllHeroes().length, 1);
         assert.equal(getSteamLink('user-backup'), 42);
         assert.equal(getNewsChannel('guild-backup'), 'channel-1');
-        assert.equal(isPostSeen('guild-backup', 'post-1'), true);
+        assert.equal(isPostSeen('guild-backup', 'steam-api', 'post-1'), true);
     });
 });

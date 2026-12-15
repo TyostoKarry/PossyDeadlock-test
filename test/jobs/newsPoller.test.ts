@@ -2,27 +2,43 @@ import { describe, it } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import cron from 'node-cron';
-import { isPostSeen, setNewsChannel, setNewsMode, setPingRole } from '../../src/db/database.js';
-import { poll, startNewsPoller } from '../../src/jobs/newsPoller.js';
+import { isPostSeen, markPostSeen, setNewsChannel, setNewsMode } from '../../src/db/database.js';
+import {
+    pollOfficialNews,
+    pollThirdPartyNews,
+    startNewsPollers,
+} from '../../src/jobs/newsPoller.js';
 import { OFFICIAL_FEED } from '../../src/utils/steamApi.js';
 import type { SteamNewsPost } from '../../src/utils/steamApi.js';
 import { captureConsole } from '../helpers/console.js';
 import { mockFetch } from '../helpers/fetch.js';
 import { createNewsClient } from '../helpers/newsClient.js';
-import { PermissionFlagsBits } from 'discord.js';
+import type { FakeNewsClient, SentMessage } from '../helpers/newsClient.js';
+import { postUrl, rssFeed } from '../helpers/rssFeed.js';
+import type { RssPost } from '../helpers/rssFeed.js';
 
-const officialPost: SteamNewsPost = {
-    gid: 'official-1',
+const patchPost: RssPost = {
+    id: '2001',
     title: 'Gameplay Update',
-    url: 'https://store.steampowered.com/news/app/1422450/view/1',
+    description:
+        '<p class="bb_paragraph">Intro</p><p class="bb_paragraph"><b>\\[ General ]</b></p><p class="bb_paragraph">- Fixed a bug</p>',
+    date: 1761998400,
+    imageUrl: 'https://cdn.example.com/header.png',
+};
+
+// The same post in the News API, which has its own ID for it.
+const patchPostInApi: SteamNewsPost = {
+    gid: '1001',
+    title: 'Gameplay Update',
+    url: postUrl('2001'),
     author: 'Yoshi',
-    contents: '[p]Intro[/p]\n[ General ]\n- Fixed a bug\n[ Heroes ]\n- Infernus: buffed',
+    contents: '[p]Intro[/p]\n[ General ]\n- Fixed a bug',
     date: 1761998400,
     feedname: OFFICIAL_FEED,
 };
 
 const articlePost: SteamNewsPost = {
-    gid: 'article-1',
+    gid: '1002',
     title: 'Deadlock tier list',
     url: 'https://example.com/tier-list',
     author: 'A Website',
@@ -35,446 +51,253 @@ const articlePost: SteamNewsPost = {
 let nextId = 0;
 const newGuild = (): string => `guild-${++nextId}`;
 
-const mockNews = (
-    t: TestContext,
-    posts: SteamNewsPost[],
-    ogImage: string | null = 'https://cdn.example.com/og.png',
-): string[] => {
-    const pages: string[] = [];
-    mockFetch(t, (url) => {
-        if (url.startsWith('https://api.steampowered.com/')) {
-            return Response.json({ appnews: { newsitems: posts } });
-        }
-        pages.push(url);
-        return new Response(
-            ogImage ? `<meta property="og:image" content="${ogImage}">` : '<html></html>',
-        );
-    });
-    return pages;
+// A server with a news channel, and a client that is only in that server.
+const setUpGuild = (mode: 'official' | 'all' = 'official'): FakeNewsClient & { guild: string } => {
+    const guild = newGuild();
+    setNewsChannel(guild, 'channel-1');
+    setNewsMode(guild, mode);
+    return { guild, ...createNewsClient([guild], { 'channel-1': {} }) };
 };
 
-describe('news poller', () => {
-    it('posts new official posts to every server with a news channel', async (t) => {
-        captureConsole(t);
-        const [a, b, unset] = [newGuild(), newGuild(), newGuild()];
-        setNewsChannel(a, 'channel-a');
-        setNewsChannel(b, 'channel-b');
-        const { client, sent } = createNewsClient([a, b, unset], {
-            'channel-a': {},
-            'channel-b': {},
-        });
-        mockNews(t, [officialPost]);
+interface FakeSteam {
+    // Null makes that source fail.
+    rss: RssPost[] | null;
+    api: SteamNewsPost[] | null;
+    // The other pages fetched, which are the posts' own.
+    pages: string[];
+}
 
-        await poll(client);
-        assert.deepEqual(
-            sent.map(({ channelId }) => channelId),
-            ['channel-a', 'channel-b'],
-        );
-        assert.equal(isPostSeen(a, officialPost.gid), true);
-        assert.equal(isPostSeen(b, officialPost.gid), true);
-        assert.equal(isPostSeen(unset, officialPost.gid), false);
+// Both of Steam's news sources. Tests can change what they return between polls.
+const mockSteam = (t: TestContext, news: Partial<FakeSteam> = {}): FakeSteam => {
+    const steam: FakeSteam = {
+        rss: [patchPost],
+        api: [patchPostInApi, articlePost],
+        pages: [],
+        ...news,
+    };
+    mockFetch(t, (url) => {
+        if (url.startsWith('https://store.steampowered.com/feeds/')) {
+            return steam.rss ? new Response(rssFeed(steam.rss)) : new Response('', { status: 503 });
+        }
+        if (url.startsWith('https://api.steampowered.com/')) {
+            return steam.api
+                ? Response.json({ appnews: { newsitems: steam.api } })
+                : new Response('', { status: 503 });
+        }
+        steam.pages.push(url);
+        return new Response('<html></html>');
     });
+    return steam;
+};
 
-    it('does not post the same post twice', async (t) => {
+const titles = (sent: SentMessage[]): (string | undefined)[] =>
+    sent.map(({ embed }) => embed?.toJSON().title);
+
+describe('official news poll', () => {
+    it('posts RSS posts with a patch notes thread, in both news modes', async (t) => {
         captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        await poll(client);
-        assert.equal(sent.length, 1);
-    });
-
-    it('builds the embed from the post', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        const embed = sent[0]?.embed?.toJSON();
-        assert.ok(embed);
-        assert.equal(embed.title, 'Gameplay Update');
-        assert.equal(embed.url, officialPost.url);
-        assert.equal(embed.footer?.text, 'By Yoshi');
-        assert.equal(embed.timestamp, new Date(officialPost.date * 1000).toISOString());
-        assert.ok(embed.description?.startsWith('Intro'));
-        assert.ok(embed.description?.endsWith('...'));
-        assert.equal(embed.image?.url, 'https://cdn.example.com/og.png');
-    });
-
-    it('shortens the description to 300 characters', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [{ ...officialPost, contents: 'x'.repeat(1000) }]);
-
-        await poll(client);
-        assert.equal(sent[0]?.embed?.toJSON().description, `${'x'.repeat(300)}...`);
-    });
-
-    it('uses an image from the post before fetching the page', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        setNewsMode(guild, 'all');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        const pages = mockNews(t, [articlePost]);
-
-        await poll(client);
-        assert.equal(sent[0]?.embed?.toJSON().image?.url, 'https://cdn.example.com/article.png');
-        assert.deepEqual(pages, []);
-    });
-
-    it('posts without an image when neither the post nor the page has one', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [officialPost], null);
-
-        await poll(client);
-        assert.equal(sent[0]?.embed?.toJSON().image, undefined);
-    });
-
-    it("fetches a post's page once, however many servers get it", async (t) => {
-        captureConsole(t);
-        const [a, b] = [newGuild(), newGuild()];
-        setNewsChannel(a, 'channel-a');
-        setNewsChannel(b, 'channel-b');
-        const { client, sent } = createNewsClient([a, b], { 'channel-a': {}, 'channel-b': {} });
-        const pages = mockNews(t, [officialPost]);
-
-        await poll(client);
-        assert.equal(sent.length, 2);
-        assert.deepEqual(pages, [officialPost.url]);
-    });
-
-    it('posts the full patch notes in a thread, one message per section', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        assert.deepEqual(sent[0]?.thread, {
-            name: 'Gameplay Update',
-            messages: ['Intro', '[ General ]\n\n- Fixed a bug', '[ Heroes ]\n\n- Infernus: buffed'],
-        });
-    });
-
-    it('posts to an announcement channel and publishes the post, with the patch notes thread', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], {
-            'channel-1': { announcement: true },
-        });
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        assert.equal(sent.length, 1);
-        assert.equal(sent[0]?.published, true);
-        assert.equal(sent[0]?.thread?.name, 'Gameplay Update');
-    });
-
-    it('does not publish posts in text channels', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        assert.equal(sent[0]?.published, false);
-    });
-
-    it('warns when publishing fails, and still creates the thread', async (t) => {
-        const output = captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], {
-            'channel-1': { announcement: true, failPublish: true },
-        });
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        assert.equal(sent[0]?.published, false);
-        assert.equal(sent[0]?.thread?.name, 'Gameplay Update');
-        assert.match(
-            output.warn[0] ?? '',
-            /Could not publish: "Gameplay Update" \[official-1\]: RateLimitError\[\/channels\/:id\/messages\/:id\/crosspost\]/,
-        );
-        assert.deepEqual(output.error, []);
-    });
-
-    it('cuts thread names to 100 characters', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [{ ...officialPost, title: 'T'.repeat(150) }]);
-
-        await poll(client);
-        assert.equal(sent[0]?.thread?.name, 'T'.repeat(100));
-    });
-
-    it('only posts official posts in official mode', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [officialPost, articlePost]);
-
-        await poll(client);
-        assert.deepEqual(
-            sent.map(({ embed }) => embed?.toJSON().title),
-            ['Gameplay Update'],
-        );
-        assert.equal(isPostSeen(guild, articlePost.gid), false);
-    });
-
-    it('also posts third-party articles in all mode, without a thread', async (t) => {
-        captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        setNewsMode(guild, 'all');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [officialPost, articlePost]);
-
-        await poll(client);
-        assert.equal(sent.length, 2);
-        assert.ok(sent[0]?.thread);
-        assert.equal(sent[1]?.thread, undefined);
-    });
-
-    it('pings the ping role when one is set', async (t) => {
-        captureConsole(t);
-        const [withRole, withoutRole] = [newGuild(), newGuild()];
-        setNewsChannel(withRole, 'channel-1');
-        setNewsChannel(withoutRole, 'channel-2');
-        setPingRole(withRole, 'role-1');
-        const { client, sent } = createNewsClient([withRole, withoutRole], {
+        const [official, all] = [newGuild(), newGuild()];
+        setNewsChannel(official, 'channel-1');
+        setNewsChannel(all, 'channel-2');
+        setNewsMode(all, 'all');
+        const { client, sent } = createNewsClient([official, all], {
             'channel-1': {},
             'channel-2': {},
         });
-        mockNews(t, [officialPost]);
+        mockSteam(t);
 
-        await poll(client);
-        assert.equal(sent[0]?.content, '<@&role-1>');
-        assert.equal(sent[1]?.content, undefined);
+        await pollOfficialNews(client);
+        assert.deepEqual(
+            sent.map(({ channelId }) => channelId),
+            ['channel-1', 'channel-2'],
+        );
+        for (const { thread } of sent) {
+            assert.deepEqual(thread, {
+                name: 'Gameplay Update',
+                messages: ['Intro', '[ General ]\n\n- Fixed a bug'],
+            });
+        }
+        assert.equal(isPostSeen(official, 'steam-rss', patchPost.id), true);
     });
 
-    it('pings @everyone as plain text when the ping role is @everyone', async (t) => {
+    it('builds the embed from the RSS post, with a fixed footer and the header image', async (t) => {
         captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        setPingRole(guild, guild);
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockNews(t, [officialPost]);
+        const { client, sent } = setUpGuild();
+        const steam = mockSteam(t);
 
-        await poll(client);
-        assert.equal(sent[0]?.content, '@everyone');
+        await pollOfficialNews(client);
+        const embed = sent[0]?.embed?.toJSON();
+        assert.equal(embed?.title, 'Gameplay Update');
+        assert.equal(embed?.url, postUrl(patchPost.id));
+        assert.equal(embed?.footer?.text, 'Steam announcement');
+        assert.equal(embed?.timestamp, new Date(patchPost.date * 1000).toISOString());
+        assert.equal(embed?.image?.url, 'https://cdn.example.com/header.png');
+        assert.deepEqual(steam.pages, []);
     });
 
-    it('fetches the channel when it is not cached', async (t) => {
+    it('marks the current posts as seen without posting on a server that used the News API', async (t) => {
         captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': { uncached: true } });
-        mockNews(t, [officialPost]);
+        const { guild, client, sent } = setUpGuild();
+        markPostSeen(guild, 'steam-api', patchPostInApi.gid);
+        const steam = mockSteam(t);
 
-        await poll(client);
-        assert.equal(sent.length, 1);
-    });
-
-    it('skips servers whose news channel is not a text channel or no longer exists', async (t) => {
-        captureConsole(t);
-        const [voice, deleted] = [newGuild(), newGuild()];
-        setNewsChannel(voice, 'voice-channel');
-        setNewsChannel(deleted, 'deleted-channel');
-        const { client, sent } = createNewsClient([voice, deleted], {
-            'voice-channel': { text: false },
-        });
-        mockNews(t, [officialPost]);
-
-        await poll(client);
+        await pollOfficialNews(client);
         assert.deepEqual(sent, []);
-        assert.equal(isPostSeen(voice, officialPost.gid), false);
+        assert.equal(isPostSeen(guild, 'steam-rss', patchPost.id), true);
+
+        steam.rss = [{ ...patchPost, id: '2002', title: 'Next Update' }, patchPost];
+        await pollOfficialNews(client);
+        assert.deepEqual(titles(sent), ['Next Update']);
     });
 
-    it('keeps posting to other servers when one server fails', async (t) => {
-        captureConsole(t);
-        const [broken, working] = [newGuild(), newGuild()];
-        setNewsChannel(broken, 'deleted-channel');
-        setNewsChannel(working, 'channel-1');
-        const { client, sent } = createNewsClient([broken, working], { 'channel-1': {} });
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        assert.deepEqual(
-            sent.map(({ channelId }) => channelId),
-            ['channel-1'],
-        );
-        assert.equal(isPostSeen(broken, officialPost.gid), false);
-        assert.equal(isPostSeen(working, officialPost.gid), true);
-    });
-
-    it('posts to every server when there are more servers than it posts to at once', async (t) => {
-        captureConsole(t);
-        const guilds = Array.from({ length: 12 }, () => newGuild());
-        guilds.forEach((guild, i) => setNewsChannel(guild, `channel-${i}`));
-        const { client, sent } = createNewsClient(
-            guilds,
-            Object.fromEntries(guilds.map((_, i) => [`channel-${i}`, {}])),
-        );
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        assert.equal(sent.length, 12);
-    });
-
-    it('warns about a news channel that can not be fetched', async (t) => {
-        const output = captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'deleted-channel');
-        const { client } = createNewsClient([guild]);
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        assert.match(
-            output.warn[0] ?? '',
-            /Could not fetch news channel deleted-channel: Unknown Channel/,
-        );
-        assert.deepEqual(output.error, []);
-    });
-
-    it('skips a server where the bot is missing permissions, without marking posts seen', async (t) => {
-        const output = captureConsole(t);
-        const [blocked, working] = [newGuild(), newGuild()];
-        setNewsChannel(blocked, 'channel-1');
-        setNewsChannel(working, 'channel-2');
-        const { client, sent } = createNewsClient([blocked, working], {
-            'channel-1': {
-                permissions: PermissionFlagsBits.ViewChannel | PermissionFlagsBits.SendMessages,
-            },
-            'channel-2': {},
-        });
-        mockNews(t, [officialPost]);
-
-        await poll(client);
-        assert.deepEqual(
-            sent.map(({ channelId }) => channelId),
-            ['channel-2'],
-        );
-        assert.equal(isPostSeen(blocked, officialPost.gid), false);
-        assert.match(
-            output.warn[0] ?? '',
-            /Missing permissions in news channel channel-1: Embed Links, Create Public Threads, Send Messages in Threads/,
-        );
-    });
-
-    it('posts what it skipped once the permissions are fixed', async (t) => {
+    it('marks the current posts as seen even where the bot is missing permissions', async (t) => {
         captureConsole(t);
         const guild = newGuild();
         setNewsChannel(guild, 'channel-1');
-        mockNews(t, [officialPost]);
+        markPostSeen(guild, 'steam-api', patchPostInApi.gid);
+        mockSteam(t);
 
-        await poll(createNewsClient([guild], { 'channel-1': { permissions: 0n } }).client);
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        await poll(client);
-        assert.deepEqual(
-            sent.map(({ channelId }) => channelId),
-            ['channel-1'],
-        );
+        const blocked = createNewsClient([guild], { 'channel-1': { permissions: 0n } });
+        await pollOfficialNews(blocked.client);
+        assert.equal(isPostSeen(guild, 'steam-rss', patchPost.id), true);
     });
 
-    it('marks a post seen even when sending fails, and carries on', async (t) => {
-        const output = captureConsole(t);
-        const [failing, working] = [newGuild(), newGuild()];
-        setNewsChannel(failing, 'channel-1');
-        setNewsChannel(working, 'channel-2');
-        const { client, sent } = createNewsClient([failing, working], {
-            'channel-1': { failSend: true },
-            'channel-2': {},
-        });
-        mockNews(t, [officialPost]);
+    it('posts the current posts on a server with no seen posts, as after clear-seen', async (t) => {
+        captureConsole(t);
+        const { client, sent } = setUpGuild();
+        mockSteam(t);
 
-        await poll(client);
-        assert.equal(isPostSeen(failing, officialPost.gid), true);
-        assert.deepEqual(
-            sent.map(({ channelId }) => channelId),
-            ['channel-2'],
-        );
-        assert.match(output.error[0] ?? '', /Failed to post: "Gameplay Update"/);
+        await pollOfficialNews(client);
+        assert.deepEqual(titles(sent), ['Gameplay Update']);
     });
 
-    it('logs and carries on when Steam news can not be fetched', async (t) => {
-        const output = captureConsole(t);
+    it('leaves servers without a news channel alone', async (t) => {
+        captureConsole(t);
         const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        mockFetch(t, () => new Response('', { status: 503 }));
+        markPostSeen(guild, 'steam-api', patchPostInApi.gid);
+        const { client, sent } = createNewsClient([guild]);
+        mockSteam(t);
 
-        await assert.doesNotReject(poll(client));
+        await pollOfficialNews(client);
         assert.deepEqual(sent, []);
-        assert.match(output.error[0] ?? '', /News poller failed/);
+        assert.equal(isPostSeen(guild, 'steam-rss', patchPost.id), false);
+    });
+});
+
+describe('third-party news poll', () => {
+    it('posts articles without a thread, and leaves out official posts', async (t) => {
+        captureConsole(t);
+        const { guild, client, sent } = setUpGuild('all');
+        mockSteam(t);
+
+        await pollThirdPartyNews(client);
+        assert.deepEqual(titles(sent), ['Deadlock tier list']);
+        assert.equal(sent[0]?.thread, undefined);
+        assert.equal(isPostSeen(guild, 'steam-api', articlePost.gid), true);
+        assert.equal(isPostSeen(guild, 'steam-api', patchPostInApi.gid), false);
     });
 
-    it('skips a poll while the previous one is still running', async (t) => {
-        const output = captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        let release = (): void => {};
-        const steamResponds = new Promise<void>((resolve) => (release = resolve));
-        mockFetch(t, async (url) => {
-            if (!url.startsWith('https://api.steampowered.com/')) return new Response('');
-            await steamResponds;
-            return Response.json({ appnews: { newsitems: [officialPost] } });
-        });
+    it('posts nothing in official mode', async (t) => {
+        captureConsole(t);
+        const { guild, client, sent } = setUpGuild('official');
+        mockSteam(t);
 
-        const first = poll(client);
-        const second = poll(client);
-        release();
-        await Promise.all([first, second]);
-        assert.equal(sent.length, 1);
-        assert.match(output.warn[0] ?? '', /previous poll is still running/);
+        await pollThirdPartyNews(client);
+        assert.deepEqual(sent, []);
+        assert.equal(isPostSeen(guild, 'steam-api', articlePost.gid), false);
     });
 
-    it('runs the next poll normally after one fails', async (t) => {
-        const output = captureConsole(t);
-        const guild = newGuild();
-        setNewsChannel(guild, 'channel-1');
-        const { client, sent } = createNewsClient([guild], { 'channel-1': {} });
-        let steamUp = false;
-        mockFetch(t, (url) => {
-            if (!url.startsWith('https://api.steampowered.com/')) return new Response('');
-            return steamUp
-                ? Response.json({ appnews: { newsitems: [officialPost] } })
-                : new Response('', { status: 503 });
-        });
+    it('credits the author, and uses an image from the post before fetching the page', async (t) => {
+        captureConsole(t);
+        const { client, sent } = setUpGuild('all');
+        const steam = mockSteam(t);
 
-        await poll(client);
-        steamUp = true;
-        await poll(client);
+        await pollThirdPartyNews(client);
+        const embed = sent[0]?.embed?.toJSON();
+        assert.equal(embed?.url, articlePost.url);
+        assert.equal(embed?.footer?.text, 'By A Website');
+        assert.equal(embed?.image?.url, 'https://cdn.example.com/article.png');
+        assert.deepEqual(steam.pages, []);
+    });
+});
+
+describe('news polls', () => {
+    it('log a failed fetch, and post normally on the next poll', async (t) => {
+        const output = captureConsole(t);
+        const { client, sent } = setUpGuild();
+        const steam = mockSteam(t, { rss: null });
+
+        await assert.doesNotReject(pollOfficialNews(client));
+        assert.deepEqual(sent, []);
+        assert.match(output.error[0] ?? '', /Official news poll failed/);
+
+        steam.rss = [patchPost];
+        await pollOfficialNews(client);
         assert.equal(sent.length, 1);
         assert.deepEqual(output.warn, []);
     });
 
-    it('runs on startup and then every 5 minutes', (t) => {
+    it('do not overlap themselves, but run alongside each other', { timeout: 5000 }, async (t) => {
+        const output = captureConsole(t);
+        const { client, sent } = setUpGuild('all');
+        let release = (): void => {};
+        const rssResponds = new Promise<void>((resolve) => (release = resolve));
+        mockFetch(t, async (url) => {
+            if (url.startsWith('https://api.steampowered.com/')) {
+                return Response.json({ appnews: { newsitems: [articlePost] } });
+            }
+            await rssResponds;
+            return new Response(rssFeed([patchPost]));
+        });
+
+        const first = pollOfficialNews(client);
+        await pollOfficialNews(client);
+        assert.match(
+            output.warn[0] ?? '',
+            /Official news poll skipped: the previous poll is still/,
+        );
+
+        await pollThirdPartyNews(client);
+        assert.deepEqual(titles(sent), ['Deadlock tier list']);
+
+        release();
+        await first;
+        assert.equal(output.warn.length, 1);
+    });
+});
+
+describe('startNewsPollers', () => {
+    it('polls both sources at startup, then official every 2 minutes and third-party every 15', async (t) => {
         captureConsole(t);
-        const { client } = createNewsClient([]);
-        mockNews(t, []);
+        const { client, sent } = setUpGuild('all');
+        mockSteam(t);
         const schedule = t.mock.method(cron, 'schedule', () => undefined);
 
-        startNewsPoller(client);
-        assert.equal(schedule.mock.callCount(), 1);
-        assert.equal(schedule.mock.calls[0]?.arguments[0], '*/5 * * * *');
+        await startNewsPollers(client);
+        assert.deepEqual(titles(sent), ['Gameplay Update', 'Deadlock tier list']);
+        assert.deepEqual(
+            schedule.mock.calls.map((call) => call.arguments[0]),
+            ['*/2 * * * *', '*/15 * * * *'],
+        );
+    });
+
+    it('still polls third-party news when the RSS feed fails', async (t) => {
+        captureConsole(t);
+        const { client, sent } = setUpGuild('all');
+        mockSteam(t, { rss: null });
+        t.mock.method(cron, 'schedule', () => undefined);
+
+        await startNewsPollers(client);
+        assert.deepEqual(titles(sent), ['Deadlock tier list']);
+    });
+
+    it('still polls official news when the News API fails', async (t) => {
+        captureConsole(t);
+        const { client, sent } = setUpGuild('all');
+        mockSteam(t, { api: null });
+        t.mock.method(cron, 'schedule', () => undefined);
+
+        await startNewsPollers(client);
+        assert.deepEqual(titles(sent), ['Gameplay Update']);
     });
 });

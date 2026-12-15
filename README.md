@@ -4,7 +4,8 @@ A Discord bot that automatically posts Deadlock news and patch notes to your ser
 
 ## Features
 
-- Automatic news polling every 5 minutes via Steam News API
+- Official news and patch notes within minutes, from Steam's RSS feed checked every 2 minutes
+- Third-party articles from the Steam News API, checked every 15 minutes
 - Official only or all news modes
 - Full patch notes thread for official Valve posts
 - Post to a text or announcement channel; posts in announcement channels are published to following servers

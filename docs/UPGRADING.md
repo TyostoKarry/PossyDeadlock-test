@@ -9,6 +9,8 @@ What someone running the bot has to do for each release, beyond what `scripts/up
 
 ## [Unreleased]
 
+No manual steps. The first official news check after the update marks the current official posts as seen without posting them, so it's normal that nothing is posted right away.
+
 ## [0.9.0] - 2026-12-10
 
 ### Settings
