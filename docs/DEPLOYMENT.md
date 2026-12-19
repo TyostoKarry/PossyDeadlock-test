@@ -116,17 +116,35 @@ The script:
 
 1. Checks that `.env` has a `PM2_APP_NAME`, and that no pm2 process with that name runs from a different folder.
 2. Downloads the release tarball and its checksum into `releases/` and verifies them.
-3. Warns about settings in the new `.env.example` that are missing from `.env`. It doesn't stop for these, so add them and restart the bot if the release needs them.
-4. Backs up the database with `npm run backup`.
-5. Stops the bot, replaces `dist/`, `node_modules/`, `docs/`, `scripts/` and the other files from the bundle, and registers the slash commands. `.env`, `data/` and `releases/` are never touched.
-6. Starts the bot (or, on the first run in a folder pm2 doesn't know yet, `pm2 start ecosystem.config.cjs`) and runs `pm2 save`.
-7. Keeps the 3 newest tarballs in `releases/`.
+3. Unpacks the release into a temporary folder in `releases/`, prints which version it updates from and to, and checks it against the server:
+   - the release's minimum Node.js version, against both this shell's Node.js and the one pm2 runs the bot on (see [Updating Node.js](#updating-nodejs))
+   - the database's version, which must not be newer than the release knows (see [Rolling back](#rolling-back))
+4. Warns about settings in the new `.env.example` that are missing from `.env`. It doesn't stop for these, so add them and restart the bot if the release needs them.
+5. Backs up the database with `npm run backup`.
+6. Stops the bot, replaces `dist/`, `node_modules/`, `docs/`, `scripts/` and the other files from the bundle, and registers the slash commands. `.env`, `data/` and `releases/` are never touched.
+7. Starts the bot (or, on the first run in a folder pm2 doesn't know yet, `pm2 start ecosystem.config.cjs`) and runs `pm2 save`.
+8. Keeps the 3 newest tarballs in `releases/`, and removes the temporary folder.
 
-If any step fails, the script stops and says which line failed. Before the bot is stopped, nothing has changed. After that, the bot stays stopped rather than running a half-updated version: fix the problem and run the script again, or install the previous release.
+If any step fails, the script stops and says why. Up to step 5, nothing has changed and the bot keeps running. After the bot is stopped, it stays stopped rather than running a half-updated version: fix the problem and run the script again, or install the previous release. The checks in step 3 catch the known reasons for that; what's left is things like Discord rejecting the slash command registration, or a full disk.
 
 Before updating, check [UPGRADING.md](UPGRADING.md) for anything the release needs done by hand. The same steps are in the release notes, under **Upgrading**. When skipping versions, do the steps of every release in between.
 
 `update.sh` restarts the existing pm2 process with the settings pm2 saved when it was first started. If a release changes `ecosystem.config.cjs`, its notes will say so; then run `pm2 delete <name>`, `pm2 start ecosystem.config.cjs` and `pm2 save` once after updating.
+
+### Updating Node.js
+
+When a release needs a newer Node.js than the server has, its UPGRADING section says so, and `update.sh` stops at step 3 with the bot still running. pm2 finds Node.js through the environment it saved when the bot was first started, so a plain restart keeps the old version. `pm2 restart --update-env` from a shell that uses the new version moves the bot over. With nvm, in the bot's folder:
+
+```bash
+pm2 -v                                # note pm2's version: nvm installs global packages per Node.js version
+nvm install                           # installs and switches to the Node.js version in .nvmrc
+npm install -g pm2@<that version>
+pm2 restart <name> --update-env       # the current release, now on the new Node.js
+pm2 save
+./scripts/update.sh vX.Y.Z
+```
+
+The bot is down only for the restart. `pm2 save` keeps the new Node.js after a reboot. New shells still start with nvm's default version, which `update.sh` would refuse next time; `nvm alias default <version>` changes it.
 
 ### Rolling back
 
@@ -141,7 +159,7 @@ rm -f data/database.sqlite-wal data/database.sqlite-shm
 
 `<name>` is the `PM2_APP_NAME` from `.env`. Use the backup taken by the update you're undoing; its output showed the file name. Anything the bot saved since that update is lost, such as news settings or Steam links changed in the meantime.
 
-Restore the backup first. `update.sh` registers the slash commands with the older release, which opens the database, and an older release refuses a database a newer one has upgraded: `update.sh` would stop with `DB: database is at version N, newer than this bot's M migrations`, and leave the bot stopped. Restoring is only required when the newer release upgraded the database (its update logged `DB: applied migration N`); without that, you can skip the restore and keep the newer data.
+Restore the backup first: an older release refuses a database a newer one has upgraded. `update.sh` checks this before stopping anything, and without the restore it stops with `the database is at version N, but X.Y.Z only knows M`. Restoring is only required when the newer release upgraded the database (its update logged `DB: applied migration N`); without that, you can skip the restore and keep the newer data.
 
 ### Switching from a git checkout
 

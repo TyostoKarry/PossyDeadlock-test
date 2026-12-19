@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The release bundle includes `.nvmrc`, so `nvm install` in the bot's folder installs a Node.js version the release supports. DEPLOYMENT.md has the steps for moving the bot to a newer Node.js.
+
+### Changed
+
+- `update.sh` checks the new release before backing up or stopping anything, and stops with a message instead: when this shell's Node.js or the one pm2 runs the bot on is older than the release needs, or when the database was upgraded by a newer release, as when going back to an older release without restoring the backup first. Previously the second case stopped the bot and then failed, leaving it stopped. It also prints which version it updates from and to.
+
 ## [0.9.1] - 2026-12-15
 
 ### Added
