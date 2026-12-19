@@ -70,6 +70,9 @@ main() {
     local app_node
     app_node="$(pm2_env "$name" node_version)"
     check_node_version "$STAGING/package.json" "$name" "$app_node" || exit 1
+    if [[ -f data/database.sqlite ]]; then
+        check_database_version "$STAGING/dist/db/migrations/index.js" "$to" || exit 1
+    fi
     warn_missing_env_keys "$STAGING/.env.example"
 
     if [[ -f data/database.sqlite ]]; then
@@ -154,6 +157,24 @@ check_node_version() {
             process.exit(1);
         }
     ' "./$1" "$2" "$3"
+}
+
+# Fails if a newer release has upgraded the database past what the new release knows, which it
+# would refuse. That happens when going back to an older release without restoring the backup.
+check_database_version() {
+    node --input-type=module -e '
+        import { DatabaseSync } from "node:sqlite";
+        import { pathToFileURL } from "node:url";
+        const [migrationsFile, to] = process.argv.slice(1);
+        const db = new DatabaseSync("data/database.sqlite", { readOnly: true });
+        const { user_version: version } = db.prepare("PRAGMA user_version").get();
+        db.close();
+        const { migrations } = await import(pathToFileURL(migrationsFile).href);
+        if (version > migrations.length) {
+            console.error(`update.sh: the database is at version ${version}, but ${to} only knows ${migrations.length}. A newer release upgraded it. Restore the backup taken before that update (see "Rolling back" in docs/DEPLOYMENT.md), then run this again.`);
+            process.exit(1);
+        }
+    ' "$1" "$2"
 }
 
 # Warns about settings the new release's .env.example has and .env doesn't.
