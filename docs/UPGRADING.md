@@ -9,6 +9,10 @@ What someone running the bot has to do for each release, beyond what `scripts/up
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-19
+
+No manual steps. This update still runs the previous update.sh; its new checks apply from the next update.
+
 ## [0.9.1] - 2026-12-15
 
 No manual steps. The first official news check after the update marks the current official posts as seen without posting them, so it's normal that nothing is posted right away.
