@@ -78,7 +78,7 @@ Pushing the tag starts the [release workflow](../.github/workflows/release.yml) 
 1. Fails unless the tag is `v` + the `package.json` version.
 2. Builds the release notes from the `[X.Y.Z]` sections of the CHANGELOG and UPGRADING.md.
 3. Runs format, lint, typecheck and the tests.
-4. Builds, and assembles the bundle from the built code, production dependencies, `package.json`, `package-lock.json`, `ecosystem.config.cjs`, `.env.example`, `scripts/backup.mjs`, `scripts/update.sh`, `README.md`, `LICENSE` and `docs/`.
+4. Builds, and assembles the bundle from the built code, production dependencies, `package.json`, `package-lock.json`, `ecosystem.config.cjs`, `.env.example`, `.nvmrc`, `scripts/backup.mjs`, `scripts/update.sh`, `README.md`, `LICENSE` and `docs/`.
 5. Imports every module of the packed bundle, which fails if a runtime dependency is only a dev dependency.
 6. Publishes the GitHub release `vX.Y.Z`, marked **Latest**, with `possydeadlock-vX.Y.Z.tar.gz` and `possydeadlock-vX.Y.Z.tar.gz.sha256`.
 
