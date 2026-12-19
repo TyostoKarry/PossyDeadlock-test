@@ -65,7 +65,7 @@ jobs:
           bundle=release/possydeadlock
           mkdir -p "$bundle/scripts"
           cp -r dist node_modules docs package.json package-lock.json ecosystem.config.cjs \
-            .env.example README.md LICENSE "$bundle/"
+            .env.example .nvmrc README.md LICENSE "$bundle/"
           cp scripts/backup.mjs scripts/update.sh "$bundle/scripts/"
           rm -rf "$bundle/dist/types"
           find "$bundle/dist" -name '*.map' -delete
