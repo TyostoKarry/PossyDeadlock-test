@@ -41,9 +41,12 @@ main() {
         }
     ")"
 
+    local from
+    from="$(node -p "require('./package.json').version")"
+
     # A .env copied from another instance would make this one stop and replace that one.
     local running_dir
-    running_dir="$(pm2_cwd "$name")"
+    running_dir="$(pm2_env "$name" pm_cwd)"
     if [[ -n "$running_dir" && "$(realpath -m "$running_dir")" != "$app_dir" ]]; then
         fail "The pm2 process '$name' runs from $running_dir, not from $app_dir. Set a different PM2_APP_NAME in this folder's .env."
     fi
@@ -56,7 +59,18 @@ main() {
     curl -fsSL --retry 3 -o "releases/$tarball.sha256" "$url/$tarball.sha256"
     (cd releases && sha256sum -c "$tarball.sha256")
 
-    warn_missing_env_keys "releases/$tarball"
+    # Unpacked on the side first, so the new release can be checked before anything is changed.
+    STAGING="$(mktemp -d releases/staging.XXXXXX)"
+    tar -xzf "releases/$tarball" -C "$STAGING" --strip-components=1
+    local to
+    to="$(node -p "require('./$STAGING/package.json').version")"
+    echo "Updating $name from $from to $to"
+
+    # The checks print their own message, so a failure exits without the line number.
+    local app_node
+    app_node="$(pm2_env "$name" node_version)"
+    check_node_version "$STAGING/package.json" "$name" "$app_node" || exit 1
+    warn_missing_env_keys "$STAGING/.env.example"
 
     if [[ -f data/database.sqlite ]]; then
         npm run backup
@@ -83,10 +97,11 @@ main() {
     pm2 save
 
     prune_releases
-    echo "Updated $name to $tag."
+    echo "Updated $name from $from to $to."
 }
 
 STOPPED=""
+STAGING=""
 
 fail() {
     echo "update.sh: $1" >&2
@@ -102,21 +117,49 @@ on_error() {
     fi
 }
 trap 'on_error $LINENO' ERR
+trap '[[ -z "$STAGING" ]] || rm -rf "$STAGING"' EXIT
 
-# Prints the folder the named pm2 process runs from, or nothing if there's no such process.
-pm2_cwd() {
+# Prints a field of the named pm2 process, such as pm_cwd (the folder it runs from) or
+# node_version, or nothing if there's no such process.
+pm2_env() {
     pm2 jlist | node -e '
         const lines = require("node:fs").readFileSync(0, "utf8").trim().split("\n");
         const app = JSON.parse(lines.at(-1)).find((entry) => entry.name === process.argv[1]);
-        if (app) console.log(app.pm2_env.pm_cwd);
-    ' "$1"
+        if (app) console.log(app.pm2_env[process.argv[2]]);
+    ' "$1" "$2"
+}
+
+# Fails unless this shell's Node.js, which registers the slash commands, and the Node.js the pm2
+# process runs on (if there is one) both meet the new release's engines.node, e.g. ">=24.22.1".
+check_node_version() {
+    node -e '
+        const [packageJson, name, appNode] = process.argv.slice(1);
+        const range = require(packageJson).engines?.node ?? "";
+        const match = /^>=\s*(\d+)\.(\d+)\.(\d+)$/.exec(range);
+        if (!match) {
+            console.error(`update.sh: the new release needs Node.js "${range}", which this script cannot check.`);
+            process.exit(1);
+        }
+        const needed = match.slice(1).map(Number);
+        const tooOld = (version) => {
+            const parts = version.replace(/^v/, "").split(".").map(Number);
+            const i = needed.findIndex((part, index) => parts[index] !== part);
+            return i !== -1 && parts[i] < needed[i];
+        };
+        const problems = [];
+        if (tooOld(process.versions.node)) problems.push(`this shell uses ${process.versions.node}`);
+        if (appNode && tooOld(appNode)) problems.push(`pm2 runs ${name} on ${appNode}`);
+        if (problems.length > 0) {
+            console.error(`update.sh: the new release needs Node.js ${needed.join(".")} or newer, but ${problems.join(" and ")}. See "Updating Node.js" in docs/DEPLOYMENT.md.`);
+            process.exit(1);
+        }
+    ' "./$1" "$2" "$3"
 }
 
 # Warns about settings the new release's .env.example has and .env doesn't.
 warn_missing_env_keys() {
     local key
-    tar -xzf "$1" -O possydeadlock/.env.example |
-        grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' | tr -d '=' |
+    grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$1" | tr -d '=' |
         while read -r key; do
             if ! grep -qE "^$key=" .env; then
                 echo "Warning: $key is in the new .env.example but not in .env." >&2
