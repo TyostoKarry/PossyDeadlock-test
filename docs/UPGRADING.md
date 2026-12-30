@@ -9,6 +9,8 @@ What someone running the bot has to do for each release, beyond what `scripts/up
 
 ## [Unreleased]
 
+## [0.9.3]
+
 ### Settings
 
 - `PM2_APP_NAME` (required) names the bot's pm2 process. Set it to `possydeadlock` to keep the current name. Step 4 below adds it.
